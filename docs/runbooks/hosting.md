@@ -28,11 +28,15 @@ browser ──https──> Vercel project lamikraft-one (bom1), one deployment, 
   ran from a workstation against the session pooler (port 5432) with the same secrets.
 - Company and accounts: the hosted database `lamikraft_one` holds the real company **Lamikraft** (`company_key`
   `lamikraft`, `is_demo=false`) and no demo world. The team signs in with demo accounts on the reserved
-  `demo.lamikraft.test` domain that share one password (the owner's to hand out; not in the repository): neelaj (admin,
-  asks for two-step sign-in), sahil and priya (management), priyanka.khanna, akshay.khanna, priyanka.chatterjee,
+  `demo.lamikraft.test` domain that share one password (the owner's to hand out; not in the repository): neelaj (admin),
+  sahil (admin and management, from 2026-12-02), priya (management), priyanka.khanna, akshay.khanna, priyanka.chatterjee,
   priyanka.royrudra and sharman (sales, own leads), francis and anirudh (operations), raj (procurement). They were
   created with the provisioning calls `lk admin create-first` uses, because that command refuses once any company
   has an administrator. Replace them with invitations to real emails (Settings › People) when the owner sends them.
+- Two-step sign-in: administrators are asked to set up an authenticator app at every sign-in, but the Lamikraft sign-in
+  policy has "Allow skipping the authenticator set-up at sign-in" on (`security_policy.mfa_setup_skippable`, Settings ›
+  Company › Sign-in policy), so they can choose "Skip for now". Actions flagged for MFA (role and permission changes)
+  still ask for a code. Turn the switch off once the admins have set up their apps.
 - Leads: `LamiKraft Leads.xlsx` imported with `lk import leads --company lamikraft --as neelaj@demo.lamikraft.test`
   and the four "Asign To" names mapped to the sales accounts. Samples, products and proforma history are entered in
   the app one by one (meeting decision, `docs/meetings/2026-11-12-sales-crm-scope-and-phases.md`).

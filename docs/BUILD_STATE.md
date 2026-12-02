@@ -636,3 +636,14 @@ limits and the demo sign-in arrangement: `docs/runbooks/hosting.md` "As deployed
 | `npm run check -- --keep-going` | 9/10 PASS; `pytest unit + contract` FAIL: Windows Smart App Control blocks `hypothesis/_native*.pyd` (14 modules cannot import). Rerun with `-p no:hypothesispytest --continue-on-collection-errors`: 642 passed, 0 failed |
 | Login page in the browser | renders with logo and hero image after the image fix |
 
+**Follow-up (2026-12-02): skippable authenticator set-up** — Implemented (verified). Sahil was given the admin role
+(next to management). New sign-in policy switch `security_policy.mfa_setup_skippable` (off by default; on for the
+hosted Lamikraft company): the set-up screen offers "Skip for now" (`POST /api/v1/identity/me/mfa/deferral`, session
+rotated, password strength), asked again at the next sign-in; MFA-flagged actions still need a code.
+
+| Check | Result |
+|---|---|
+| `tests/integration/identity/test_mfa.py` + `test_login_security.py` (two new tests: refused without the policy; skip, rotation, step-up still required, asked again) | 12 passed |
+| ruff check, api:check, unit + contract (`-p no:hypothesispytest`), web + one tsc, eslint (changed files), vitest one / web | pass; 755 passed; 11 / 710 passed |
+| Live as sahil after deploy: sign-in → `mfa_enrollment_required`, `can_skip_setup` true → skip → `active`, lead summary | 200; 703 open leads |
+
