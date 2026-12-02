@@ -186,14 +186,53 @@ def status(uow: UnitOfWork) -> MfaStatus:
     user, membership = _self(uow)
     factor = mfa.active_factor(uow.session, user.id)
     confirmed = factor is not None and factor.confirmed_at is not None
+    required = mfa.member_requires_mfa(uow, membership.id, user.id)
     return MfaStatus(
         enrolled=confirmed,
         pending=factor is not None and not confirmed,
         confirmed_at=factor.confirmed_at if confirmed and factor else None,
         recovery_codes_remaining=mfa.remaining_recovery_codes(uow.session, factor) if confirmed and factor else 0,
-        required=mfa.member_requires_mfa(uow, membership.id, user.id),
+        required=required,
         session_verified=uow.actor.auth_strength == "mfa",
+        can_skip_setup=required and not confirmed and _setup_skippable(uow),
     )
+
+
+def _setup_skippable(uow: UnitOfWork) -> bool:
+    from app.platform.org.settings import read_security_policy
+
+    return read_security_policy(uow).mfa_setup_skippable
+
+
+def skip_setup(actor: ActorContext, client: ClientInfo) -> object:
+    """"Skip for now" on the set-up a sign-in asked for, when the company's sign-in policy allows it: the
+    enrolment-only session becomes an active password session (token rotated). The set-up is asked for again at
+    the next sign-in, and actions flagged for MFA still need a code. Returns ``service.SignedIn``."""
+    from app.platform.identity.service import SignedIn, _preferences, _session_info
+
+    with UnitOfWork(actor) as uow:
+        user, membership = _self(uow)
+        if actor.session_id is None or actor.company_id is None:
+            raise Unauthenticated()
+        row = uow.session.get(AuthSession, actor.session_id)
+        if row is None or row.stage != SessionStage.MFA_ENROLLMENT_REQUIRED.value:
+            raise Conflict("This sign-in is not waiting for a two-step set-up.", code="mfa_setup_not_pending")
+        if not _setup_skippable(uow):
+            raise Forbidden(
+                "Your company requires two-step sign-in for your role. Set up an authenticator app to continue.",
+                code="mfa_skip_not_allowed",
+            )
+        issued = sessions.create_session(
+            uow.session,
+            user_id=user.id,
+            company_id=actor.company_id,
+            membership_id=membership.id,
+            method=AuthMethod(row.auth_method),
+            client=client,
+            now=uow.now(),
+        )
+        uow.audit("auth.mfa.setup_skipped", resource_type="identity.user", resource_id=user.id, ip=client.audit_ip)
+        return SignedIn(issued, _session_info(uow, issued), _preferences(uow, user.id))
 
 
 @command()
@@ -342,6 +381,7 @@ __all__ = [
     "enroll",
     "reauth",
     "regenerate_codes",
+    "skip_setup",
     "status",
     "verify_sign_in_code",
 ]

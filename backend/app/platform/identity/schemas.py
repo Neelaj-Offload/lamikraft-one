@@ -224,6 +224,8 @@ class MfaStatus(BaseModel):
     required: bool
     #: the current session passed a code check
     session_verified: bool
+    #: set-up is required but the company's sign-in policy lets you skip it for this sign-in ("Skip for now")
+    can_skip_setup: bool = False
 
 
 class MfaEnrollment(BaseModel):

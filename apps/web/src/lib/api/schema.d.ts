@@ -3038,6 +3038,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/identity/me/mfa/deferral": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Defer Mfa Setup
+         * @description "Skip for now" on the two-step set-up a sign-in asked for, when the company's sign-in policy allows it: the
+         *     session becomes active with the password alone (rotated). The set-up is asked for again at the next sign-in.
+         */
+        post: operations["identity_create_my_mfa_deferral"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/identity/me/mfa/recovery-codes": {
         parameters: {
             query?: never;
@@ -17785,6 +17806,11 @@ export interface components {
         };
         /** MfaStatus */
         MfaStatus: {
+            /**
+             * Can Skip Setup
+             * @default false
+             */
+            can_skip_setup: boolean;
             /** Confirmed At */
             confirmed_at: string | null;
             /** Enrolled */
@@ -34811,6 +34837,40 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["MfaStatus"];
                 };
+            };
+        };
+    };
+    identity_create_my_mfa_deferral: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionInfo"];
+                };
+            };
+            /** @description mfa_skip_not_allowed: the company's sign-in policy does not allow skipping */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description mfa_setup_not_pending: this sign-in is not waiting for a set-up */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

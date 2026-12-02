@@ -45,6 +45,8 @@ const LABELS: Record<string, string> = {
   brand: "Brand",
   price_type: "Price type",
   duplicate_copies_assignee: "A duplicated quote is assigned to whoever duplicates it",
+  mfa_required_for: "Who must use two-step sign-in",
+  mfa_setup_skippable: "Allow skipping the authenticator set-up at sign-in",
 };
 
 const MONO = new Set(["gstin", "pan", "iec", "ifsc", "swift_bic", "account_number", "account_number_last4", "token", "currency", "brand", "logo_file_id", "incoterm"]);

@@ -332,6 +332,9 @@ class SecurityPolicy(_Value):
     #: privileged: members holding identity/org/audit/system administration keys must use MFA at sign-in;
     #: all: every member must
     mfa_required_for: Literal["privileged", "all"] = "privileged"
+    #: true: a member asked to set up two-step sign-in may choose "Skip for now" and continue with the password
+    #: alone; they are asked again at every sign-in, and actions flagged for MFA still ask for a code (step-up)
+    mfa_setup_skippable: bool = False
 
 
 def read_security_policy(uow: UnitOfWork) -> SecurityPolicy:

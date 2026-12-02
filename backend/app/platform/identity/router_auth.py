@@ -124,6 +124,22 @@ def confirm_totp(body: MfaCodeRequest, actor: EnrollingActor, request: Request) 
     return response
 
 
+@router.post(
+    "/me/mfa/deferral",
+    openapi_extra=authenticated(),
+    operation_id="identity_create_my_mfa_deferral",
+    response_model=SessionInfo,
+    responses={
+        403: {"description": "mfa_skip_not_allowed: the company's sign-in policy does not allow skipping"},
+        409: {"description": "mfa_setup_not_pending: this sign-in is not waiting for a set-up"},
+    },
+)
+def defer_mfa_setup(actor: EnrollingActor, request: Request) -> Response:
+    """"Skip for now" on the two-step set-up a sign-in asked for, when the company's sign-in policy allows it: the
+    session becomes active with the password alone (rotated). The set-up is asked for again at the next sign-in."""
+    return _signed_in(mfa_service.skip_setup(actor, client_info(request)))
+
+
 @router.delete("/me/mfa/totp", openapi_extra=authenticated(), operation_id="identity_delete_my_totp", response_model=MfaStatus)
 def remove_totp(body: MfaCodeRequest, actor: Actor) -> MfaStatus:
     """Remove your authenticator (a current code is required; refused while your role requires two-step sign-in)."""

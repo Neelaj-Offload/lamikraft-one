@@ -27375,6 +27375,11 @@
       },
       "MfaStatus": {
         "properties": {
+          "can_skip_setup": {
+            "default": false,
+            "title": "Can Skip Setup",
+            "type": "boolean"
+          },
           "confirmed_at": {
             "anyOf": [
               {
@@ -74992,6 +74997,37 @@
           }
         },
         "summary": "Get My Mfa",
+        "tags": [
+          "identity"
+        ],
+        "x-authz": {
+          "kind": "authenticated"
+        }
+      }
+    },
+    "/api/v1/identity/me/mfa/deferral": {
+      "post": {
+        "description": "\"Skip for now\" on the two-step set-up a sign-in asked for, when the company's sign-in policy allows it: the\nsession becomes active with the password alone (rotated). The set-up is asked for again at the next sign-in.",
+        "operationId": "identity_create_my_mfa_deferral",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "mfa_skip_not_allowed: the company's sign-in policy does not allow skipping"
+          },
+          "409": {
+            "description": "mfa_setup_not_pending: this sign-in is not waiting for a set-up"
+          }
+        },
+        "summary": "Defer Mfa Setup",
         "tags": [
           "identity"
         ],

@@ -60,8 +60,13 @@ export interface TwoStepEnrollment {
 }
 
 /** An enrolment-only session can read this; a session still waiting for its code cannot (401). */
-export function fetchTwoStepStatus(): Promise<{ enrolled: boolean }> {
-  return requestUntyped<{ enrolled: boolean }>(api, "get", `${IDENTITY}/me/mfa`);
+export function fetchTwoStepStatus(): Promise<{ enrolled: boolean; can_skip_setup?: boolean }> {
+  return requestUntyped<{ enrolled: boolean; can_skip_setup?: boolean }>(api, "get", `${IDENTITY}/me/mfa`);
+}
+
+/** "Skip for now": only when the company's sign-in policy allows it; asked again at the next sign-in. */
+export function skipTwoStepSetup(): Promise<unknown> {
+  return requestUntyped<unknown>(api, "post", `${IDENTITY}/me/mfa/deferral`);
 }
 
 export function verifyTwoStepCode(code: string): Promise<unknown> {

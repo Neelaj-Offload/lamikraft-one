@@ -6,6 +6,7 @@ import { Button, GlassPanel, TextField, toast } from "~/ui";
 import {
   confirmAuthenticatorSetup,
   fetchTwoStepStatus,
+  skipTwoStepSetup,
   startAuthenticatorSetup,
   verifyTwoStepCode,
   type TwoStepEnrollment,
@@ -30,6 +31,7 @@ function problemText(error: unknown): string {
 export function TwoStepScreen({ next }: { next: string }) {
   const [stage, setStage] = useState<Stage>("checking");
   const [codes, setCodes] = useState<string[]>([]);
+  const [canSkip, setCanSkip] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -39,7 +41,10 @@ export function TwoStepScreen({ next }: { next: string }) {
       (status) => {
         if (!live) return;
         if (status.enrolled) window.location.assign(next);
-        else setStage("enrol");
+        else {
+          setCanSkip(status.can_skip_setup === true);
+          setStage("enrol");
+        }
       },
       (error: unknown) => {
         if (!live) return;
@@ -72,6 +77,8 @@ export function TwoStepScreen({ next }: { next: string }) {
   if (stage === "enrol") {
     return (
       <Enrol
+        next={next}
+        canSkip={canSkip}
         onDone={(issued) => {
           setCodes(issued);
           setStage("codes");
@@ -144,13 +151,34 @@ function VerifyCode({ next }: { next: string }) {
   );
 }
 
-function Enrol({ onDone }: { onDone: (codes: string[]) => void }) {
+function Enrol({ next, canSkip, onDone }: { next: string; canSkip: boolean; onDone: (codes: string[]) => void }) {
   const [enrollment, setEnrollment] = useState<TwoStepEnrollment | null>(null);
   const [code, setCode] = useState("");
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [skipping, setSkipping] = useState(false);
   const problem = useRef<HTMLDivElement>(null);
+
+  const skip = async () => {
+    if (pending || skipping) return;
+    setSkipping(true);
+    setFailure(null);
+    try {
+      await skipTwoStepSetup();
+      window.location.assign(next);
+    } catch (err) {
+      setFailure(problemText(err));
+      window.requestAnimationFrame(() => problem.current?.focus());
+      setSkipping(false);
+    }
+  };
+
+  const skipButton = canSkip ? (
+    <Button variant="ghost" className="w-full" loading={skipping} onPress={() => void skip()}>
+      Skip for now
+    </Button>
+  ) : null;
 
   const start = async () => {
     if (pending) return;
@@ -206,9 +234,13 @@ function Enrol({ onDone }: { onDone: (codes: string[]) => void }) {
             </AuthProblem>
           ) : null}
           <p className="t-body text-ink-2">Any authenticator app works: Google Authenticator, Microsoft Authenticator or 1Password, for example.</p>
-          <Button size="lg" className="w-full" loading={pending} onPress={() => void start()} iconLeft="shield">
-            Set up an authenticator app
-          </Button>
+          <div className="flex flex-col gap-2">
+            <Button size="lg" className="w-full" loading={pending} isDisabled={skipping} onPress={() => void start()} iconLeft="shield">
+              Set up an authenticator app
+            </Button>
+            {skipButton}
+          </div>
+          {canSkip ? <p className="t-body-sm text-ink-3">If you skip, you will be asked again next time you sign in.</p> : null}
         </div>
       </>
     );
@@ -264,9 +296,12 @@ function Enrol({ onDone }: { onDone: (codes: string[]) => void }) {
           error={fieldError}
           className="lk-tnum"
         />
-        <Button type="submit" size="lg" className="w-full" loading={pending}>
-          Confirm code
-        </Button>
+        <div className="flex flex-col gap-2">
+          <Button type="submit" size="lg" className="w-full" loading={pending} isDisabled={skipping}>
+            Confirm code
+          </Button>
+          {skipButton}
+        </div>
       </AuthForm>
     </>
   );

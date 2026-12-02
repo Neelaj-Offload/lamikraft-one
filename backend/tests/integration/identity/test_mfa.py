@@ -63,6 +63,7 @@ def test_admin_enrolment_replay_rejected_recovery_once(client: TestClient, tenan
         "recovery_codes_remaining": 10,
         "required": True,
         "session_verified": True,
+        "can_skip_setup": False,
     }
     with UnitOfWork(system(None)) as uow:
         factor = uow.session.scalars(select(MfaFactor).where(MfaFactor.user_id == admin.user_id)).one()
@@ -183,6 +184,59 @@ def test_security_policy_all_requires_every_member_to_enrol(client: TestClient, 
     sales = make_member(tenant, ["sales"], password=TEST_PASSWORD)
     assert login(client, sales.email).json()["stage"] == "mfa_enrollment_required"
     assert client.get(f"{ME}/mfa").json()["required"] is True
+
+
+DEFERRAL = f"{ME}/mfa/deferral"
+
+
+def test_set_up_cannot_be_skipped_unless_the_policy_allows_it(client: TestClient, tenant: Tenant) -> None:
+    admin = make_member(tenant, ["admin"], password=TEST_PASSWORD)
+    assert login(client, admin.email).json()["stage"] == "mfa_enrollment_required"
+    assert client.get(f"{ME}/mfa").json()["can_skip_setup"] is False
+    refused = client.post(DEFERRAL, headers=csrf_headers(client))
+    assert refused.status_code == 403 and refused.json()["code"] == "mfa_skip_not_allowed"
+    assert client.get(ME).json()["code"] == "mfa_enrollment_required"
+
+
+def test_skipping_the_set_up_gives_a_password_session_until_the_next_sign_in(client: TestClient, tenant: Tenant) -> None:
+    from app.platform.org import service as org
+
+    with UnitOfWork(system(tenant.company_id)) as uow:
+        org.update_setting(uow, "security_policy", value={"mfa_setup_skippable": True}, expected_version=0)
+    admin = make_member(tenant, ["admin"], password=TEST_PASSWORD)
+    target = make_member(tenant, ["sales"])
+
+    assert login(client, admin.email).json()["stage"] == "mfa_enrollment_required"
+    assert client.get(f"{ME}/mfa").json()["can_skip_setup"] is True
+    old_cookies = dict(client.cookies)
+    skipped = client.post(DEFERRAL, headers=csrf_headers(client))
+    assert skipped.status_code == 200, skipped.text
+    assert skipped.json()["stage"] == "active"
+    assert dict(client.cookies) != old_cookies  # the session rotated
+    assert client.get(ME).status_code == 200
+    assert client.get(f"{ME}/mfa").json() | {"confirmed_at": None} == {
+        "enrolled": False,
+        "pending": False,
+        "confirmed_at": None,
+        "recovery_codes_remaining": 0,
+        "required": True,
+        "session_verified": False,
+        "can_skip_setup": True,
+    }
+    # an MFA-flagged change still asks for a code
+    denied = _override(client, target.user_id)
+    assert denied.status_code == 401 and denied.json()["code"] == "mfa_required"
+    # only an enrolment-only session can skip
+    again = client.post(DEFERRAL, headers=csrf_headers(client))
+    assert again.status_code == 409 and again.json()["code"] == "mfa_setup_not_pending"
+    with UnitOfWork(system(None)) as uow:
+        assert uow.session.scalars(select(AuthSession).where(AuthSession.user_id == admin.user_id, AuthSession.revoked_at.is_(None))).one().stage == "active"
+
+    # the next sign-in (a fresh browser) asks for the set-up again
+    client.cookies.clear()
+    relogin = login(client, admin.email)
+    assert relogin.status_code == 200, relogin.text
+    assert relogin.json()["stage"] == "mfa_enrollment_required", relogin.text
 
 
 def test_admin_resets_a_lost_authenticator(client: TestClient, tenant: Tenant, frozen_clock) -> None:  # type: ignore[no-untyped-def]
