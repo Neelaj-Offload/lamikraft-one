@@ -614,20 +614,25 @@ limits and the demo sign-in arrangement: `docs/runbooks/hosting.md` "As deployed
 - Repo-root `vercel.json` (services, daemon, public rewrites); `LK_DB_TRANSACTION_POOLER` setting
   (`app/core/db/engine.py::connect_args`, no prepared statements behind a transaction-mode pooler) with
   `tests/unit/core/test_engine_connect_args.py`; `apps/one/next.config.ts` unoptimized images on Vercel.
-- Hosted database migrated to head (0032) and seeded with the demo world (`--slice 5`, anchored 2026-12-02).
+- Hosted database `lamikraft_one` migrated to head (0032) with the real company Lamikraft (`is_demo=false`), eleven
+  team demo accounts (shared password, `demo.lamikraft.test`) and the leads sheet imported (703 of 705 rows; rows 14
+  and 563 have no country).
 
 **Not done / limits**
 - Vercel Hobby daemon memory (420 GB-h/month, 1 GiB minimum) lasts about 17 days of continuous worker; Supabase free
-  projects pause after a week idle. No open leads in the demo (the real lead import still waits on the owner).
-- The hosted company row is `is_demo=false` so five demo people can use a shared password (data change on the hosted
-  copy only; code unchanged).
+  projects pause after a week idle.
+- Accounts are demo logins until the owner sends real emails; samples, products and proforma history are entered in the
+  app one by one. The first hosted database `lamikraft` (Crown Decor demo seed) is unused and can be dropped.
 
 | Check | Result |
 |---|---|
 | `GET /api/v1/health/ready` on the production URL | `ok`: database, migrations, worker |
-| Password sign-in (Sahil), session bootstrap, quotes, parties, products, marketplace channels via the public URL | 200 |
-| All 95 parameter-free screens from both route manifests, signed in as Sahil | none ≥ 400 |
-| 60 parallel API requests (20 threads) after the switch to transaction mode | 60 × 200 |
+| First pass on the Crown Decor demo world: password sign-in, bootstrap, quotes, parties, products, channels | 200 |
+| First pass: all 95 parameter-free screens signed in; 60 parallel API requests in transaction mode | none ≥ 400; 60 × 200 |
+| `lk import leads --apply` on the hosted database | 705 read, 703 created, 2 rejected (blank country) |
+| Live sign-in as sahil / priyanka.khanna / akshay.khanna / francis | 200, company Lamikraft, `is_demo=false`; open leads 703 / 673 / 27 (own scope) |
+| Live sign-in as neelaj (admin) | `mfa_enrollment_required`, as the policy asks for administrators |
+| All 95 parameter-free screens signed in as sahil; Vercel runtime errors for 20 minutes | none ≥ 400; none |
 | `npm run check -- --keep-going` | 9/10 PASS; `pytest unit + contract` FAIL: Windows Smart App Control blocks `hypothesis/_native*.pyd` (14 modules cannot import). Rerun with `-p no:hypothesispytest --continue-on-collection-errors`: 642 passed, 0 failed |
 | Login page in the browser | renders with logo and hero image after the image fix |
 

@@ -11,7 +11,7 @@ browser ──https──> Vercel project lamikraft-one (bom1), one deployment, 
                      /*      ──> service "web"   (apps/one Next.js; binding LK_API_INTERNAL_URL -> api)
                      daemon "worker" (same image, python -m app.worker, 1 instance in bom1, 1 GiB)
                    Supabase project "Lamikraft One (demo)" (ap-south-1)
-                     Postgres: database lamikraft, roles lk_owner / lk_app, via Supavisor
+                     Postgres: database lamikraft_one, roles lk_owner / lk_app, via Supavisor
                                aws-1-ap-south-1.pooler.supabase.com, user "<role>.<project ref>":
                                the app on 6543 (transaction mode), migrations and seeds on 5432 (session mode)
                      Storage:  private bucket lamikraft-files over the S3 protocol (session-token auth with the
@@ -24,14 +24,22 @@ browser ──https──> Vercel project lamikraft-one (bom1), one deployment, 
   `LK_DB_POOL_SIZE=2`, `LK_SECRET_KEY`, `LK_DATA_ENCRYPTION_KEYS`,
   `LK_PUBLIC_ORIGIN=https://lamikraft-one.vercel.app`, `LK_TRUSTED_PROXY_HOPS=1`, `LK_STORAGE_BACKEND=s3`, `LK_S3_*`,
   `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` / `AWS_SESSION_TOKEN`, Demo modes for AI, WhatsApp and email.
-- The roles and the `lamikraft` database were created with SQL (SCRAM verifiers computed client-side), then
-  `lk db migrate` and `LK_ENV=development lk seed demo --slice 5` ran from a workstation against the pooler with the
-  same secrets (the seed refuses `production`).
-- Demo sign-in: password sign-in skips `is_demo` companies and demo links last 15 minutes, so on this hosted copy only
-  the Crown Decor (Demo) company row has `is_demo=false` and Sahil, Meera, Ravi, Ananya and Deepa share one demo
-  password (Priya, the administrator, would need two-step sign-in). The password is the owner's to hand out; it is not
-  in the repository. The demo world was seeded on 2026-12-02 and has no open leads (the lead import needs the owner's
-  sheet and the lead owners' emails).
+- The roles and the database were created with SQL (SCRAM verifiers computed client-side), then `lk db migrate`
+  ran from a workstation against the session pooler (port 5432) with the same secrets.
+- Company and accounts: the hosted database `lamikraft_one` holds the real company **Lamikraft** (`company_key`
+  `lamikraft`, `is_demo=false`) and no demo world. The team signs in with demo accounts on the reserved
+  `demo.lamikraft.test` domain that share one password (the owner's to hand out; not in the repository): neelaj (admin,
+  asks for two-step sign-in), sahil and priya (management), priyanka.khanna, akshay.khanna, priyanka.chatterjee,
+  priyanka.royrudra and sharman (sales, own leads), francis and anirudh (operations), raj (procurement). They were
+  created with the provisioning calls `lk admin create-first` uses, because that command refuses once any company
+  has an administrator. Replace them with invitations to real emails (Settings › People) when the owner sends them.
+- Leads: `LamiKraft Leads.xlsx` imported with `lk import leads --company lamikraft --as neelaj@demo.lamikraft.test`
+  and the four "Asign To" names mapped to the sales accounts. Samples, products and proforma history are entered in
+  the app one by one (meeting decision, `docs/meetings/2026-11-12-sales-crm-scope-and-phases.md`).
+- The first database, `lamikraft`, still holds the Crown Decor demo world seeded on the first day; nothing points at
+  it. Drop it from the Supabase SQL editor when convenient (`DROP DATABASE lamikraft WITH (FORCE)`).
+- A private copy of the production secrets lives in `~/.lamikraft-dev/hosted-secrets.env` on the build machine:
+  the Vercel team stores production variables as write-only secrets, so they cannot be pulled back.
 - `apps/one/next.config.ts` serves images unoptimized when `VERCEL=1`: a Next.js service of a multi-service
   deployment has no `/_next/image` optimizer.
 - Deploy: `vercel deploy --prod` from a clean `git archive HEAD` export, so `.env` never leaves the machine. The api
