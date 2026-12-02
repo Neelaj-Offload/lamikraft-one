@@ -1,6 +1,7 @@
 # Build state
 
-**Checkpoint 7c — CRM programme modules 1–5 (leads, customers and samples, proforma invoices, products and stock,
+**Checkpoint 7d — CRM programme module 6: the demo is hosted at https://lamikraft-one.vercel.app (Vercel Services + Supabase), 2026-12-02** (section 19).
+Checkpoint 7c — CRM programme modules 1–5 (leads, customers and samples, proforma invoices, products and stock,
 marketplace stock sync) and hosting preparation on `main` via `lane/crm-leads`, 2026-11-25** (sections 16–18). Checkpoint 6 (section 15) and earlier remain below.
 
 Resume rule: a new session reads `AGENTS.md` and `CODEX_HANDOFF.md`, then `docs/PLAN.md`, this file and
@@ -601,3 +602,32 @@ All four channels run in Demo until the owner places Amazon SP-API credentials (
 Flipkart, Pepperfry and website adapters are Demo-only for now. Hosting itself needs the owner's go-ahead to create a
 private GitHub repository and push, a Railway account (or the Railway connector authorised), the first administrator's
 email and the company's legal name.
+
+## 19. Checkpoint 7d — CRM programme module 6: hosting (2026-12-02)
+
+Railway refused the project (trial expired; a paid plan is the owner's decision), so the demo went live on free tiers:
+one Vercel Services deployment (`web` = apps/one, `api` = container from `backend/Dockerfile`, `worker` daemon) in
+bom1 and a Supabase project in ap-south-1 (Postgres database `lamikraft`, Storage bucket over S3). Layout, variables,
+limits and the demo sign-in arrangement: `docs/runbooks/hosting.md` "As deployed".
+
+**Implemented (verified)**
+- Repo-root `vercel.json` (services, daemon, public rewrites); `LK_DB_TRANSACTION_POOLER` setting
+  (`app/core/db/engine.py::connect_args`, no prepared statements behind a transaction-mode pooler) with
+  `tests/unit/core/test_engine_connect_args.py`; `apps/one/next.config.ts` unoptimized images on Vercel.
+- Hosted database migrated to head (0032) and seeded with the demo world (`--slice 5`, anchored 2026-12-02).
+
+**Not done / limits**
+- Vercel Hobby daemon memory (420 GB-h/month, 1 GiB minimum) lasts about 17 days of continuous worker; Supabase free
+  projects pause after a week idle. No open leads in the demo (the real lead import still waits on the owner).
+- The hosted company row is `is_demo=false` so five demo people can use a shared password (data change on the hosted
+  copy only; code unchanged).
+
+| Check | Result |
+|---|---|
+| `GET /api/v1/health/ready` on the production URL | `ok`: database, migrations, worker |
+| Password sign-in (Sahil), session bootstrap, quotes, parties, products, marketplace channels via the public URL | 200 |
+| All 95 parameter-free screens from both route manifests, signed in as Sahil | none ≥ 400 |
+| 60 parallel API requests (20 threads) after the switch to transaction mode | 60 × 200 |
+| `npm run check -- --keep-going` | 9/10 PASS; `pytest unit + contract` FAIL: Windows Smart App Control blocks `hypothesis/_native*.pyd` (14 modules cannot import). Rerun with `-p no:hypothesispytest --continue-on-collection-errors`: 642 passed, 0 failed |
+| Login page in the browser | renders with logo and hero image after the image fix |
+

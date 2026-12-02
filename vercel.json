@@ -1,0 +1,38 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": ["bom1"],
+  "services": {
+    "web": {
+      "root": "apps/one",
+      "framework": "nextjs",
+      "installCommand": "cd ../.. && npm ci --no-audit --no-fund",
+      "buildCommand": "next build",
+      "bindings": [
+        { "type": "service", "service": "api", "format": "url", "env": "LK_API_INTERNAL_URL" }
+      ]
+    },
+    "api": {
+      "runtime": "container",
+      "root": "backend",
+      "entrypoint": "Dockerfile",
+      "command": [
+        "sh",
+        "-c",
+        "exec python -m uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips '*' --workers 1"
+      ]
+    }
+  },
+  "daemons": {
+    "worker": {
+      "root": "backend",
+      "entrypoint": "Dockerfile",
+      "command": ["python", "-m", "app.worker"],
+      "instances": { "bom1": 1 },
+      "resources": { "requests": { "memory": "1Gi" } }
+    }
+  },
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": { "service": "api" } },
+    { "source": "/(.*)", "destination": { "service": "web" } }
+  ]
+}

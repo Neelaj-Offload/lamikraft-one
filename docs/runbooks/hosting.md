@@ -1,4 +1,47 @@
-# Hosting Lamikraft One (Vercel + Railway)
+# Hosting Lamikraft One
+
+## As deployed (2026-12-02): Vercel Services + Supabase
+
+Railway refused the project (the account's trial had expired and needs a paid plan), so the demo went live on free
+tiers instead. The Railway plan in the rest of this file is kept for when the owner buys a Railway plan.
+
+```
+browser ──https──> Vercel project lamikraft-one (bom1), one deployment, repo-root vercel.json
+                     /api/*  ──> service "api"   (container from backend/Dockerfile, uvicorn, 1 worker)
+                     /*      ──> service "web"   (apps/one Next.js; binding LK_API_INTERNAL_URL -> api)
+                     daemon "worker" (same image, python -m app.worker, 1 instance in bom1, 1 GiB)
+                   Supabase project "Lamikraft One (demo)" (ap-south-1)
+                     Postgres: database lamikraft, roles lk_owner / lk_app, via Supavisor
+                               aws-1-ap-south-1.pooler.supabase.com, user "<role>.<project ref>":
+                               the app on 6543 (transaction mode), migrations and seeds on 5432 (session mode)
+                     Storage:  private bucket lamikraft-files over the S3 protocol (session-token auth with the
+                               project's anon key; an RLS policy on storage.objects limits that role to the bucket)
+```
+
+- Variables live in the Vercel project (Production): `LK_ENV=production`, `LK_PG_HOST`, `LK_PG_PORT=6543`,
+  `LK_DB_TRANSACTION_POOLER=true` (no prepared statements; session mode allows only 15 clients, which two
+  overlapping deployments exhaust), `LK_DB_*` (users carry the `.<project ref>` suffix the pooler needs),
+  `LK_DB_POOL_SIZE=2`, `LK_SECRET_KEY`, `LK_DATA_ENCRYPTION_KEYS`,
+  `LK_PUBLIC_ORIGIN=https://lamikraft-one.vercel.app`, `LK_TRUSTED_PROXY_HOPS=1`, `LK_STORAGE_BACKEND=s3`, `LK_S3_*`,
+  `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` / `AWS_SESSION_TOKEN`, Demo modes for AI, WhatsApp and email.
+- The roles and the `lamikraft` database were created with SQL (SCRAM verifiers computed client-side), then
+  `lk db migrate` and `LK_ENV=development lk seed demo --slice 5` ran from a workstation against the pooler with the
+  same secrets (the seed refuses `production`).
+- Demo sign-in: password sign-in skips `is_demo` companies and demo links last 15 minutes, so on this hosted copy only
+  the Crown Decor (Demo) company row has `is_demo=false` and Sahil, Meera, Ravi, Ananya and Deepa share one demo
+  password (Priya, the administrator, would need two-step sign-in). The password is the owner's to hand out; it is not
+  in the repository. The demo world was seeded on 2026-12-02 and has no open leads (the lead import needs the owner's
+  sheet and the lead owners' emails).
+- `apps/one/next.config.ts` serves images unoptimized when `VERCEL=1`: a Next.js service of a multi-service
+  deployment has no `/_next/image` optimizer.
+- Deploy: `vercel deploy --prod` from a clean `git archive HEAD` export, so `.env` never leaves the machine. The api
+  container does not migrate on start (the command in `vercel.json` skips `start.sh`): run `lk db migrate` against
+  the pooler before deploying a revision that adds a migration.
+- Free-tier limits: Vercel Hobby includes 420 GB-hours of daemon memory a month and the smallest daemon is 1 GiB, so
+  the worker runs out after about 17 days (scale it with `vercel daemons scale worker bom1=0|1`); Supabase pauses a
+  free project after a week without traffic. Moving to paid Railway or Vercel Pro removes both.
+
+## Original plan (Vercel + Railway)
 
 Decided 2026-11-25 (CRM programme module 6): the web app (`apps/one`) on **Vercel**, the API, the worker and
 **Postgres on Railway (Singapore)**, files in an S3-compatible bucket, first on a free `*.vercel.app` address. The browser

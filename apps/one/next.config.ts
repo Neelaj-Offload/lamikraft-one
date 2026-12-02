@@ -26,6 +26,9 @@ const buildCpus = Number.parseInt(process.env.LK_NEXT_BUILD_CPUS ?? "", 10);
 const nextConfig: NextConfig = {
   ...(Number.isFinite(buildCpus) && buildCpus > 0 ? { experimental: { cpus: buildCpus } } : {}),
   poweredByHeader: false,
+  // On Vercel the app runs as one service of a multi-service deployment (repo-root vercel.json), where the
+  // platform image optimizer behind /_next/image is not available: serve the brand images as they are.
+  images: { unoptimized: process.env.VERCEL === "1" },
   reactStrictMode: true,
   typedRoutes: true,
   outputFileTracingRoot: repoRoot,

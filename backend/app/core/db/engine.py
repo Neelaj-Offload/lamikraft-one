@@ -20,7 +20,14 @@ _factory: Callable[[], Session] | None = None
 _override: Callable[[], Session] | None = None
 
 
-def make_engine(url: str, *, pool_size: int = 10) -> Engine:
+def connect_args(*, transaction_pooler: bool = False) -> dict[str, object]:
+    args: dict[str, object] = {"options": "-c timezone=UTC", "application_name": "lamikraft-one"}
+    if transaction_pooler:
+        args["prepare_threshold"] = None  # never prepare: the next transaction may run on another server connection
+    return args
+
+
+def make_engine(url: str, *, pool_size: int = 10, transaction_pooler: bool = False) -> Engine:
     engine = create_engine(
         url,
         pool_size=pool_size,
@@ -28,7 +35,7 @@ def make_engine(url: str, *, pool_size: int = 10) -> Engine:
         pool_pre_ping=True,
         pool_recycle=1800,
         hide_parameters=True,
-        connect_args={"options": "-c timezone=UTC", "application_name": "lamikraft-one"},
+        connect_args=connect_args(transaction_pooler=transaction_pooler),
     )
 
     @event.listens_for(engine, "connect")
@@ -44,7 +51,11 @@ def get_engine() -> Engine:
     with _lock:
         if _engine is None:
             settings = get_settings()
-            _engine = make_engine(settings.app_database_url, pool_size=settings.db_pool_size)
+            _engine = make_engine(
+                settings.app_database_url,
+                pool_size=settings.db_pool_size,
+                transaction_pooler=settings.db_transaction_pooler,
+            )
         return _engine
 
 

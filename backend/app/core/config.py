@@ -40,6 +40,9 @@ class Settings(BaseSettings):
     pg_superuser: str = "postgres"
     pg_superuser_password: SecretStr = SecretStr("")
     db_pool_size: int = 10
+    #: true behind a transaction-mode pooler (Supabase Supavisor on port 6543, PgBouncer), which cannot keep
+    #: psycopg's server-side prepared statements between transactions; the tenant context is transaction-local already
+    db_transaction_pooler: bool = False
 
     # --- http -----------------------------------------------------------------------------
     api_host: str = "127.0.0.1"
