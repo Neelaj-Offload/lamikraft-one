@@ -1,0 +1,4 @@
+Settlement report 01-10-2026 to 14-10-2026,,,,,,,,,,,,,,,,,,,,,,,,,
+NEFT ID,Neft Type,Settlement Date,Settlement Value (Rs.),Order ID,Order item ID,Sale Amount (Rs.),Total Offer Amount (Rs.),My share (Rs.),Customer Shipping Amount (Rs.),Marketplace Fee (Rs.),Taxes (Rs.),Offer adjustments (Rs.),Protection Fund (Rs.),Refund (Rs.),Commission Rate (%),Commission (Rs.),Fixed Fee  (Rs.),Collection Fee (Rs.),Pick And Pack Fee (Rs.),Shipping Fee (Rs.),TCS (Rs.),TDS (Rs.),GST on MP Fees (Rs.),Seller SKU,Quantity
+NEFT0001,Prepaid,2026-10-10,760.00,OD100000000000000001,OI1,1000.00,0,0,0,-200.00,-40.00,0,0,0,10.0,-100.00,-30.00,-20.00,-10.00,-40.00,-10.00,-5.00,-25.00,FK-OAK,2
+NEFT0001,Prepaid,2026-10-12,-450.00,OD100000000000000002,OI2,0,0,0,0,-50.00,0,0,0,-400.00,10.0,0,0,0,0,-50.00,0,0,0,FK-OAK,1

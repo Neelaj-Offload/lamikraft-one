@@ -1,0 +1,15 @@
+settlement-id	settlement-start-date	settlement-end-date	deposit-date	total-amount	currency	transaction-type	order-id	merchant-order-id	adjustment-id	shipment-id	marketplace-name	amount-type	amount-description	amount	fulfillment-id	posted-date	posted-date-time	order-item-code	merchant-order-item-id	merchant-adjustment-item-id	sku	quantity-purchased	promotion-id
+12345678901	2026-10-01 00:00:00 UTC	2026-10-14 00:00:00 UTC	2026-10-16 00:00:00 UTC	1085.00	INR																		
+						Order	403-1111111-1111111				Amazon.in	ItemPrice	Principal	1000.00	AFN	2026-10-03		11111			LK-OAK-450	2	
+						Order	403-1111111-1111111				Amazon.in	ItemPrice	Tax	180.00	AFN	2026-10-03		11111			LK-OAK-450	2	
+						Order	403-1111111-1111111				Amazon.in	ItemFees	Commission	-150.00	AFN	2026-10-03		11111			LK-OAK-450	2	
+						Order	403-1111111-1111111				Amazon.in	ItemFees	FBA Pick & Pack Fee	-40.00	AFN	2026-10-03		11111			LK-OAK-450	2	
+						Order	403-1111111-1111111				Amazon.in	ItemWithheldTax	TCS-IGST	-10.00	AFN	2026-10-03		11111			LK-OAK-450	2	
+						Order	403-2222222-2222222				Amazon.in	ItemPrice	Principal	500.00	AFN	2026-10-05		22222			LK-MT-300	1	
+						Order	403-2222222-2222222				Amazon.in	ItemFees	Commission	-75.00	AFN	2026-10-05		22222			LK-MT-300	1	
+						Order	403-3333333-3333333				Amazon.in	ItemPrice	Principal	300.00	AFN	2026-10-06		33333			UNMAPPED-1	1	
+						Order	403-3333333-3333333				Amazon.in	ItemFees	Commission	-45.00	AFN	2026-10-06		33333			UNMAPPED-1	1	
+						Refund	403-1111111-1111111				Amazon.in	ItemPrice	Principal	-500.00	AFN	2026-10-09		11111			LK-OAK-450	1	
+						Refund	403-1111111-1111111				Amazon.in	ItemFees	Commission	75.00	AFN	2026-10-09		11111			LK-OAK-450	1	
+						other-transaction						other-transaction	Cost of Advertising	-200.00		2026-10-10							
+						other-transaction						other-transaction	Reserve release	50.00		2026-10-14							

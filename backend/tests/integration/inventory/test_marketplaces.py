@@ -47,6 +47,8 @@ def test_default_channels_in_demo(inv_world: InvWorld) -> None:
     assert [c.code for c in channels] == ["amazon_in", "flipkart", "pepperfry", "website"]
     assert all(c.mode == "demo" for c in channels) and channels[0].warehouse_id == inv_world.warehouse_id
     assert channels[0].capabilities["manage"].allowed is False  # sales reads only
+    # December L2: the low-stock rules start at flag below 10, pause below 5
+    assert (channels[0].flag_below, channels[0].pause_below, channels[0].low_stock_count) == ("10", "5", 0)
 
 
 def test_order_takes_stock_out_once_and_problems_are_held(inv_world: InvWorld) -> None:
@@ -79,6 +81,8 @@ def test_sync_pushes_free_stock_and_permissions(inv_world: InvWorld) -> None:
         summary = mk.sync_channel(uow, ch.id)
     assert summary.error is None and summary.listings_pushed == 1
     listing = mk.get_channel(w.actor(SAHIL), ch.id).listings[0]
+    # free = ONLINE on hand (none here) + inventory available; 300 trivets are well above the low-stock rules
+    assert listing.online_quantity == "0" and listing.stock_state == "ok"
     assert Decimal(listing.last_pushed_qty or "0") == w.summary("MAPLE_TRIVET")[0]
     with pytest.raises(Forbidden), UnitOfWork(w.actor(MEERA)) as uow:
         mk.sync_channel(uow, ch.id)

@@ -1,0 +1,6 @@
+order_id,sku,heading,amount,kind,quantity,date
+PF-1,PF-OAK,Sale,1200.00,,2,2026-10-05
+PF-1,PF-OAK,Commission,-180.00,,,2026-10-05
+PF-1,PF-OAK,Shipping,-60.00,deduction,,2026-10-05
+,,Payment gateway fee,-20.00,,,2026-10-06
+,,Reimbursement,30.00,,,2026-10-07
