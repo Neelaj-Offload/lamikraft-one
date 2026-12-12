@@ -4,12 +4,11 @@ import { useQuery } from "@tanstack/react-query";
 import type { Route } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { fetchCustomerMessages, fetchEnquiries, fetchQuotes, fetchQuoteStatusCounts } from "@/features/sales/api";
-import { enquiryListHref, messageListHref, quoteListHref } from "@/features/sales/list-state";
+import { fetchEnquiries, fetchQuotes, fetchQuoteStatusCounts } from "@/features/sales/api";
+import { enquiryListHref, quoteListHref } from "@/features/sales/list-state";
 import { fetchSamples } from "@/features/samples/api";
 import { sampleListHref } from "@/features/samples/list-state";
 import { queryKeys } from "@/lib/api/query-keys";
-import { messageHref } from "@/lib/app-links";
 import { canAccessRoute, matchRoute } from "~/lib/routes";
 import { useSession } from "@/lib/session/context";
 import { useLeads, useLeadSummary } from "~/data/leads";
@@ -37,16 +36,48 @@ interface AttentionRow {
   mono?: boolean;
 }
 
-const SCREENS: { href: string; path: string; label: string; icon: IconName; line: string }[] = [
+interface Screen {
+  href: string;
+  /** The path checked against the person's permissions. */
+  path: string;
+  label: string;
+  icon: IconName;
+  line: string;
+}
+
+/**
+ * The screens, laid out as the team works (the Infinique flow, 2026-12-12): quotation and proforma invoice side
+ * by side, the order below them, samples in their own block, and the people they are for. Messages are not part
+ * of Phase 1 (WhatsApp stays the channel); custom products sit with Products.
+ */
+const QUOTATION: Screen = { href: "/sales/quotes", path: "/sales/quotes", label: "Quotations", icon: "fileText", line: "Every price you have offered, and where each one stands." };
+const PROFORMA: Screen = { href: "/sales/proforma-invoices", path: "/sales/proforma-invoices", label: "Proforma invoices", icon: "receipt", line: "Advance invoices raised from a quotation, before the order." };
+const ORDERS: Screen = { href: "/sales/orders", path: "/sales/orders", label: "Orders", icon: "cart", line: "Won quotations, confirmed and followed to delivery." };
+const SAMPLES: Screen = { href: "/sales/samples", path: "/sales/samples", label: "Samples", icon: "packageOpen", line: "Samples taken from stock for customers, until they answer." };
+const PEOPLE: readonly Screen[] = [
   { href: "/sales/parties?status=prospect", path: "/sales/parties", label: "Leads", icon: "userPlus", line: "People who have asked but not yet bought or received a sample." },
   { href: "/sales/parties?status=active", path: "/sales/parties", label: "Customers", icon: "users", line: "One profile each: contacts, quotations, samples and orders." },
   { href: "/sales/enquiries", path: "/sales/enquiries", label: "Enquiries", icon: "mail", line: "Incoming requests, from received to quoted or closed." },
-  { href: "/sales/quotes", path: "/sales/quotes", label: "Quotations", icon: "fileText", line: "Every price you have offered, and where each one stands." },
-  { href: "/sales/orders", path: "/sales/orders", label: "Orders", icon: "cart", line: "Won quotations, confirmed and followed to dispatch." },
-  { href: "/sales/samples", path: "/sales/samples", label: "Samples", icon: "packageOpen", line: "Samples taken from stock for customers, until they answer." },
-  { href: "/sales/custom-products", path: "/sales/custom-products", label: "Custom products", icon: "shapes", line: "Made-to-order pieces, apart from the catalogue." },
-  { href: "/sales/customer-messages", path: "/sales/customer-messages", label: "Messages", icon: "message", line: "What customers have written, with the unanswered first." },
+  { href: "/sales/marketplaces", path: "/sales/marketplaces", label: "Marketplaces", icon: "cart", line: "Amazon, Flipkart and the website: listings, stock and orders." },
 ];
+
+/** One screen as a card; the whole card is the link. */
+function ScreenCard({ screen, index, children }: { screen: Screen; index: number; children?: ReactNode }) {
+  return (
+    <GlassPanel as="li" variant="outline" interactive className="rise-plain relative flex min-w-0 items-start gap-4" style={stagger(index)}>
+      <span className="mt-0.5 flex-none text-ink-3">
+        <Icon name={screen.icon} size={20} />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        <Link href={screen.href as Route} className="stretched t-h4 text-ink no-underline">
+          {screen.label}
+        </Link>
+        <span className="t-body-sm text-ink-3">{screen.line}</span>
+        {children}
+      </span>
+    </GlassPanel>
+  );
+}
 
 function StatFigure({ value }: { value: number | undefined }) {
   return value === undefined ? <Skeleton width={44} height={32} /> : <CountUp value={value} />;
@@ -61,15 +92,12 @@ export function SalesHub() {
   };
   const canQuotes = permissionKeys.has("sales.quote.read");
   const canEnquiries = permissionKeys.has("sales.enquiry.read");
-  const canMessages = permissionKeys.has("sales.customer_message.read");
   const canSamples = permissionKeys.has("sales.sample.read");
   const canOrders = permissionKeys.has("orders.sales_order.read");
 
   const counts = useQuery({ queryKey: queryKeys.sales.statusCounts(), queryFn: ({ signal }) => fetchQuoteStatusCounts({ scope: "mine" }, signal), enabled: canQuotes });
   const reviewParams = { status: "internal_review", scope: "mine" as const, offset: 0 };
   const review = useQuery({ queryKey: queryKeys.sales.quotes(reviewParams), queryFn: ({ signal }) => fetchQuotes(reviewParams, signal), enabled: canQuotes });
-  const messageParams = { status: "received", offset: 0 };
-  const messages = useQuery({ queryKey: queryKeys.sales.messages(messageParams), queryFn: ({ signal }) => fetchCustomerMessages(messageParams, signal), enabled: canMessages });
   const receivedParams = { status: "received", offset: 0 };
   const assignedParams = { status: "assigned", offset: 0 };
   const received = useQuery({ queryKey: queryKeys.sales.enquiries(receivedParams), queryFn: ({ signal }) => fetchEnquiries(receivedParams, signal), enabled: canEnquiries });
@@ -85,7 +113,6 @@ export function SalesHub() {
 
   const sources = [
     ...(canLeads ? [overdueLeads] : []),
-    ...(canMessages ? [messages] : []),
     ...(canEnquiries ? [received, assigned] : []),
     ...(canQuotes ? [review] : []),
     ...(canSamples ? [delivered, requested] : []),
@@ -104,17 +131,6 @@ export function SalesHub() {
       tone: "amber",
       at: lead.next_follow_up_on ?? lead.updated_at,
       href: lead.path,
-    })),
-    ...(messages.data?.items ?? []).slice(0, PER_SOURCE).map<AttentionRow>((message) => ({
-      id: `message-${message.id}`,
-      kind: "Message",
-      icon: "message",
-      title: message.party.display_name,
-      detail: message.subject ?? "No subject",
-      ask: "Reply",
-      tone: "amber",
-      at: message.received_at,
-      href: messageHref(message.id),
     })),
     ...(received.data?.items ?? []).slice(0, PER_SOURCE).map<AttentionRow>((enquiry) => ({
       id: `enquiry-${enquiry.id}`,
@@ -208,18 +224,6 @@ export function SalesHub() {
   if (canOrders) {
     tiles.push(<StatTile key="orders" label="Orders in progress" value={<StatFigure value={ordersConfirmed.data} />} foot="Confirmed, not yet completed" href={"/sales/orders?status=confirmed" as Route} />);
   }
-  if (canMessages) {
-    tiles.push(
-      <StatTile
-        key="messages"
-        label="Messages waiting"
-        value={<StatFigure value={messages.data?.total} />}
-        foot={messages.data ? (messages.data.total > 0 ? "Customers without an answer" : "Everyone has an answer") : undefined}
-        dot={Boolean(messages.data?.total)}
-        href={messageListHref({ status: "received" }) as Route}
-      />,
-    );
-  }
   if (tiles.length < 4 && canSamples) {
     tiles.push(
       <StatTile
@@ -232,7 +236,12 @@ export function SalesHub() {
     );
   }
 
-  const screens = SCREENS.filter((screen) => can(screen.path));
+  const quotation = can(QUOTATION.path) ? QUOTATION : null;
+  const proforma = can(PROFORMA.path) ? PROFORMA : null;
+  const orders = can(ORDERS.path) ? ORDERS : null;
+  const samples = can(SAMPLES.path) ? SAMPLES : null;
+  const people = PEOPLE.filter((screen) => can(screen.path));
+  const pair = [quotation, proforma].filter((screen): screen is Screen => screen !== null);
   const firstName = user?.display_name?.split(" ")[0];
 
   return (
@@ -266,7 +275,7 @@ export function SalesHub() {
       ) : null}
 
       {sources.length > 0 ? (
-        <PageSection title="Needs attention" description="The oldest promises first: messages without a reply, enquiries nobody has picked up, samples that need a nudge." index={1}>
+        <PageSection title="Needs attention" description="The oldest promises first: follow-ups that are due, enquiries nobody has picked up, samples that need a nudge." index={1}>
           {failed.length > 0 ? (
             <Banner
               tone="amber"
@@ -294,7 +303,7 @@ export function SalesHub() {
                 ))}
               </div>
             ) : rows.length === 0 ? (
-              <EmptyState compact icon="checkCircle" title="Nothing is waiting on you" text="No unanswered message, no unassigned enquiry, no sample to chase. New ones appear here first." />
+              <EmptyState compact icon="checkCircle" title="Nothing is waiting on you" text="No follow-up due, no unassigned enquiry, no sample to chase. New ones appear here first." />
             ) : (
               <ul className="m-0 flex list-none flex-col p-0">
                 {rows.map((row, index) => (
@@ -329,23 +338,53 @@ export function SalesHub() {
         </PageSection>
       ) : null}
 
-      <PageSection title="Everything in sales" index={2}>
-        <ul className="tiles m-0 list-none p-0" data-min="lg">
-          {screens.map((screen, index) => (
-            <GlassPanel as="li" key={screen.href} variant="outline" interactive className="rise-plain flex items-start gap-4" style={stagger(index)}>
-              <span className="mt-0.5 flex-none text-ink-3">
-                <Icon name={screen.icon} size={20} />
-              </span>
-              <span className="flex min-w-0 flex-col gap-1">
-                <Link href={screen.href as Route} className="stretched t-h4 text-ink no-underline">
-                  {screen.label}
-                </Link>
-                <span className="t-body-sm text-ink-3">{screen.line}</span>
-              </span>
-            </GlassPanel>
-          ))}
-        </ul>
-      </PageSection>
+      {pair.length > 0 || orders ? (
+        <PageSection title="Quotation to order" description="Quote, raise the proforma invoice beside it, then confirm the order." index={2}>
+          <div className="flex flex-col gap-4">
+            {pair.length > 0 ? (
+              <ul className="m-0 grid list-none grid-cols-1 gap-4 p-0 md:grid-cols-2">
+                {pair.map((screen, index) => (
+                  <ScreenCard key={screen.href} screen={screen} index={index} />
+                ))}
+              </ul>
+            ) : null}
+            {orders ? (
+              <ul className="m-0 grid list-none grid-cols-1 gap-4 p-0">
+                <ScreenCard screen={orders} index={pair.length} />
+              </ul>
+            ) : null}
+          </div>
+        </PageSection>
+      ) : null}
+
+      {samples ? (
+        <PageSection title="Samples" index={3}>
+          <ul className="m-0 grid list-none grid-cols-1 gap-4 p-0">
+            <ScreenCard screen={samples} index={0}>
+              {canSamples && requested.data && delivered.data ? (
+                <span className="t-caption mt-1 flex flex-wrap gap-x-5 gap-y-1 text-ink-2">
+                  <span>
+                    <span className="lk-tnum">{requested.data.total}</span> waiting to leave stock
+                  </span>
+                  <span>
+                    <span className="lk-tnum">{delivered.data.total}</span> delivered, awaiting feedback
+                  </span>
+                </span>
+              ) : null}
+            </ScreenCard>
+          </ul>
+        </PageSection>
+      ) : null}
+
+      {people.length > 0 ? (
+        <PageSection title="Leads and customers" index={4}>
+          <ul className="tiles m-0 list-none p-0" data-min="lg">
+            {people.map((screen, index) => (
+              <ScreenCard key={screen.href} screen={screen} index={index} />
+            ))}
+          </ul>
+        </PageSection>
+      ) : null}
     </Page>
   );
 }
