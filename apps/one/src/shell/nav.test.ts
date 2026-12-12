@@ -88,3 +88,27 @@ describe("areaOf and currentItem", () => {
     expect(currentItem(products, "/products/price-lists", none)?.label).toBe("Price lists");
   });
 });
+
+describe("reimbursements and the profit and loss (December 2026, L6)", () => {
+  it("lists both in the Finance group for finance and management", () => {
+    const keys = new Set([...EVERYTHING, "finance.report.read", "expenses.claim.read", "expenses.claim.create"]);
+    const finance = labels(visibleAreas(NAV, keys), "finance");
+    expect(finance).toContain("Profit and loss");
+    expect(finance).toContain("Reimbursements");
+    expect(finance.indexOf("Reimbursements")).toBe(finance.indexOf("Profit and loss") + 1);
+  });
+
+  it("gives a member without finance keys a Finance group holding only their reimbursements", () => {
+    const salesOnly = new Set(["sales.quote.read", "catalogue.product.read", "expenses.claim.read", "expenses.claim.create"]);
+    const finance = visibleAreas(NAV, salesOnly).find((area) => area.id === "finance");
+    expect(finance?.items.map((item) => item.label)).toEqual(["Reimbursements"]);
+  });
+
+  it("hides the profit and loss without the report permission", () => {
+    expect(labels(visibleAreas(NAV, EVERYTHING), "finance")).not.toContain("Profit and loss");
+  });
+
+  it("still drops an area with nothing in reach", () => {
+    expect(visibleAreas(NAV, new Set(["sales.quote.read"])).find((area) => area.id === "finance")).toBeUndefined();
+  });
+});
