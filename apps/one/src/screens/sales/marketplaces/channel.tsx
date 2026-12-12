@@ -2,9 +2,10 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { Route } from "next";
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { useProductSearch } from "@/features/sales/pickers";
 import { ProblemError } from "@/lib/api/errors";
+import { useSession } from "@/lib/session/context";
 import {
   createListing,
   MARKETPLACE_INVALIDATE,
@@ -26,18 +27,24 @@ import {
   ComboBox,
   DataTable,
   DateText,
+  DecimalField,
   EmptyState,
   FactStrip,
   GlassPanel,
   Modal,
+  SegmentedControl,
   Select,
   Skeleton,
   Switch,
+  TabPanel,
+  Tabs,
   TextField,
   toast,
   type Column,
 } from "~/ui";
 import { CHANNEL_HINT, ModeBadge } from "./channels";
+import { filterListings, STOCK_FILTER_LABEL, STOCK_FILTERS, STOCK_STATE_LABEL, stockStateCounts, type StockFilter, type StockState } from "./listing-filter";
+import { SETTLEMENT_READ, SettlementsPanel } from "./settlements";
 
 const crumbs = [
   { label: "Sales", href: "/sales" as Route },
@@ -71,10 +78,34 @@ export function MarketplaceChannel({ channelId }: { channelId: string }) {
   return <Loaded channel={query.data} />;
 }
 
+const qty = (value: string) => Number(value).toLocaleString();
+
+export function StockStateBadge({ state }: { state: StockState | null | undefined }) {
+  if (!state) return <span className="text-ink-3">Not sent yet</span>;
+  if (state === "ok") {
+    return (
+      <Badge tone="leaf" dot size="sm">
+        {STOCK_STATE_LABEL.ok}
+      </Badge>
+    );
+  }
+  return (
+    <Badge tone={state === "paused_low_stock" ? "ember" : "amber"} icon={state === "paused_low_stock" ? "pause" : "alert"} size="sm">
+      {STOCK_STATE_LABEL[state]}
+    </Badge>
+  );
+}
+
 function Loaded({ channel }: { channel: ChannelDetail }) {
   const refresh = useRefresh();
+  const { permissionKeys } = useSession();
   const [mapping, setMapping] = useState(0);
   const [simulating, setSimulating] = useState(0);
+  const [editingRules, setEditingRules] = useState(0);
+  const [stockFilter, setStockFilter] = useState<StockFilter>("all");
+  const canReadSettlements = permissionKeys.has(SETTLEMENT_READ);
+  const counts = stockStateCounts(channel.listings);
+  const shownListings = filterListings(channel.listings, stockFilter);
   const canManage = channel.capabilities.manage?.allowed === true;
   const canSync = channel.capabilities.sync?.allowed === true;
   const canSimulate = channel.capabilities.simulate?.allowed === true;
@@ -116,7 +147,18 @@ function Loaded({ channel }: { channel: ChannelDetail }) {
         </span>
       ),
     },
-    { key: "free", header: "Free to sell", numeric: true, cell: (l) => <span className="lk-tnum">{Number(l.free_quantity).toLocaleString()}</span> },
+    {
+      key: "free",
+      header: "Free to sell",
+      numeric: true,
+      cell: (l) => (
+        <span className="flex flex-col items-end">
+          <span className="lk-tnum">{qty(l.free_quantity)}</span>
+          {Number(l.online_quantity) > 0 ? <span className="t-caption lk-tnum text-ink-3">{qty(l.online_quantity)} online</span> : null}
+        </span>
+      ),
+    },
+    { key: "state", header: "Stock", cell: (l) => <StockStateBadge state={l.stock_state} /> },
     {
       key: "pushed",
       header: "Last sent",
@@ -128,7 +170,7 @@ function Loaded({ channel }: { channel: ChannelDetail }) {
           </Badge>
         ) : l.last_pushed_at ? (
           <span>
-            {Number(l.last_pushed_qty ?? 0).toLocaleString()} · <DateText value={l.last_pushed_at} style="relative" />
+            {qty(l.last_pushed_qty ?? "0")} · <DateText value={l.last_pushed_at} style="relative" />
           </span>
         ) : (
           <span className="text-ink-3">Not sent yet</span>
@@ -193,6 +235,7 @@ function Loaded({ channel }: { channel: ChannelDetail }) {
               { label: "Products mapped", value: String(channel.listing_count), icon: "tag" },
               { label: "Last synced", value: channel.last_synced_at ? <DateText value={channel.last_synced_at} style="relative" /> : "Never", icon: "refresh" },
               { label: "Need attention", value: String(channel.attention_count), icon: "alert" },
+              { label: "Low stock", value: String(channel.low_stock_count), icon: "pause" },
             ]}
           />
         }
@@ -240,28 +283,127 @@ function Loaded({ channel }: { channel: ChannelDetail }) {
         </div>
       ) : null}
 
-      <GlassPanel padding="none" className="rise">
-        <DataTable
-          label="Products on this channel"
-          columns={listingColumns}
-          rows={channel.listings}
-          rowKey={(l) => l.id}
-          empty={<EmptyState icon="tag" title="No products mapped yet" text="Map each product to its SKU on this platform. Orders for unmapped SKUs wait here for you." />}
-        />
-      </GlassPanel>
-      <GlassPanel padding="none" className="rise">
-        <DataTable
-          label="Recent orders"
-          columns={orderColumns}
-          rows={channel.orders}
-          rowKey={(o) => o.id}
-          empty={<EmptyState icon="cart" title="No orders yet" text="Orders appear here after a sync, each taking its stock out once." />}
-        />
-      </GlassPanel>
+      <Tabs
+        label="Channel views"
+        tabs={[
+          { id: "products", label: "Products", count: channel.listing_count },
+          { id: "orders", label: "Recent orders" },
+          ...(canReadSettlements ? [{ id: "settlements", label: "Settlements" }] : []),
+        ]}
+      >
+        <TabPanel id="products" className="flex min-w-0 flex-col gap-4">
+          <GlassPanel padding="md" className="rise flex flex-wrap items-center justify-between gap-3" aria-label="Low-stock rules">
+            <p className="t-body-sm text-ink-2">
+              Below <b className="lk-tnum text-ink">{qty(channel.flag_below)}</b> free a product is flagged low; below{" "}
+              <b className="lk-tnum text-ink">{qty(channel.pause_below)}</b> the channel is sent 0 so it stops selling. Free = online stock + inventory
+              available in {channel.warehouse_code}.
+            </p>
+            {canManage ? (
+              <Button variant="secondary" size="sm" iconLeft="sliders" onPress={() => setEditingRules((n) => n + 1)}>
+                Change the rules
+              </Button>
+            ) : null}
+          </GlassPanel>
+          {channel.listings.length > 0 ? (
+            <SegmentedControl
+              label="Stock filter"
+              size="sm"
+              options={STOCK_FILTERS.map((f) => ({ value: f, label: `${STOCK_FILTER_LABEL[f]} ${counts[f]}` }))}
+              value={stockFilter}
+              onChange={(v) => setStockFilter(v as StockFilter)}
+            />
+          ) : null}
+          <GlassPanel padding="none" className="rise">
+            <DataTable
+              label="Products on this channel"
+              columns={listingColumns}
+              rows={shownListings}
+              rowKey={(l) => l.id}
+              empty={
+                channel.listings.length > 0 ? (
+                  <EmptyState icon="filter" title="No products in this state" text="The state is set each time stock is sent to the channel." />
+                ) : (
+                  <EmptyState icon="tag" title="No products mapped yet" text="Map each product to its SKU on this platform. Orders for unmapped SKUs wait here for you." />
+                )
+              }
+            />
+          </GlassPanel>
+        </TabPanel>
+        <TabPanel id="orders">
+          <GlassPanel padding="none" className="rise">
+            <DataTable
+              label="Recent orders"
+              columns={orderColumns}
+              rows={channel.orders}
+              rowKey={(o) => o.id}
+              empty={<EmptyState icon="cart" title="No orders yet" text="Orders appear here after a sync, each taking its stock out once." />}
+            />
+          </GlassPanel>
+        </TabPanel>
+        {canReadSettlements ? (
+          <TabPanel id="settlements">
+            <SettlementsPanel channel={channel} />
+          </TabPanel>
+        ) : null}
+      </Tabs>
 
+      {editingRules > 0 ? <RulesDialog key={editingRules} channel={channel} onClose={() => setEditingRules(0)} /> : null}
       {mapping > 0 ? <MapProductDialog key={mapping} channel={channel} onClose={() => setMapping(0)} /> : null}
       {simulating > 0 ? <SimulateDialog key={simulating} channel={channel} onClose={() => setSimulating(0)} /> : null}
     </Page>
+  );
+}
+
+function RulesDialog({ channel, onClose }: { channel: ChannelDetail; onClose: () => void }) {
+  const formId = useId();
+  const refresh = useRefresh();
+  const [flag, setFlag] = useState(String(Number(channel.flag_below)));
+  const [pause, setPause] = useState(String(Number(channel.pause_below)));
+  const [error, setError] = useState<string | null>(null);
+  const save = useMutation({
+    mutationFn: () => updateChannel(channel.id, { expected_version: channel.version, flag_below: flag, pause_below: pause }),
+    onSuccess: async () => {
+      await refresh();
+      toast.success("Low-stock rules saved", { description: "They apply from the next sync." });
+      onClose();
+    },
+    onError: (e) => setError(problem(e)),
+  });
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (flag === "" || pause === "") return setError("Enter both numbers (0 turns a rule off).");
+    if (Number(pause) > Number(flag)) return setError("Pause below cannot be above Flag below.");
+    setError(null);
+    save.mutate();
+  };
+  return (
+    <Modal
+      isOpen
+      onOpenChange={(open) => (open ? undefined : onClose())}
+      size="sm"
+      title={`Low-stock rules for ${channel.name}`}
+      description="Checked each time stock is sent to the channel."
+      actions={
+        <>
+          <Button variant="ghost" onPress={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" form={formId} loading={save.isPending}>
+            Save rules
+          </Button>
+        </>
+      }
+    >
+      <form id={formId} onSubmit={submit} noValidate className="flex flex-col gap-4">
+        {error ? (
+          <Banner tone="ember" title="Not saved.">
+            {error}
+          </Banner>
+        ) : null}
+        <DecimalField label="Flag below" value={flag} onChange={setFlag} maxFractionDigits={0} isRequired help="Free stock under this shows as low stock." />
+        <DecimalField label="Pause below" value={pause} onChange={setPause} maxFractionDigits={0} isRequired help="Free stock under this is sent as 0." />
+      </form>
+    </Modal>
   );
 }
 

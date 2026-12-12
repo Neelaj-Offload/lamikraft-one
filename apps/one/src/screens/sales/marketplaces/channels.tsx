@@ -64,10 +64,19 @@ export function MarketplaceChannels() {
                     "Not synced yet"
                   )}
                 </p>
-                {channel.attention_count > 0 ? (
-                  <Badge tone="amber" icon="alert">
-                    {channel.attention_count} {channel.attention_count === 1 ? "order needs" : "orders need"} attention
-                  </Badge>
+                {channel.attention_count > 0 || channel.low_stock_count > 0 ? (
+                  <div className="flex flex-wrap gap-2">
+                    {channel.attention_count > 0 ? (
+                      <Badge tone="amber" icon="alert">
+                        {channel.attention_count} {channel.attention_count === 1 ? "order needs" : "orders need"} attention
+                      </Badge>
+                    ) : null}
+                    {channel.low_stock_count > 0 ? (
+                      <Badge tone="ember" icon="pause">
+                        {channel.low_stock_count} low on stock
+                      </Badge>
+                    ) : null}
+                  </div>
                 ) : null}
               </GlassPanel>
             ) : (

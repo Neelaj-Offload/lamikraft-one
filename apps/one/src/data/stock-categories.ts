@@ -1,6 +1,6 @@
 /**
  * Stock by category and factory work in progress (module 4, spec 2026-11-25-products-stock-design.md):
- * - GET  /api/v1/inventory/stock-by-category          per product and warehouse: inventory, sample, exhibition, on order
+ * - GET  /api/v1/inventory/stock-by-category          per product and warehouse: inventory, sample, exhibition, online, on order
  * - GET  /api/v1/inventory/stock-by-category/totals   company totals per category
  * - POST /api/v1/inventory/relocations                move stock between categories (internal -> internal)
  * - POST /api/v1/inventory/opening-batches (+ /submit) opening stock into a category, approved by a second person
@@ -16,7 +16,7 @@ import type { components } from "@/lib/api/schema";
 type S = components["schemas"];
 export type CategoryRow = S["CategoryRow"];
 export type FactoryOrderLine = S["FactoryOrderLine"];
-export type StockCategory = "inventory" | "sample" | "exhibition";
+export type StockCategory = "inventory" | "sample" | "exhibition" | "online";
 export type Market = "domestic" | "export";
 export type VariantBuildResult = S["VariantBuildResult"];
 export interface Page<T> {

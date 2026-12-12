@@ -2,7 +2,7 @@
 
 import { CATEGORY_PAGE_SIZE, type Market, type StockCategory } from "~/data/stock-categories";
 
-const CATEGORIES: readonly StockCategory[] = ["inventory", "sample", "exhibition"];
+const CATEGORIES: readonly StockCategory[] = ["inventory", "sample", "exhibition", "online"];
 
 export interface CategoryState {
   q: string;
