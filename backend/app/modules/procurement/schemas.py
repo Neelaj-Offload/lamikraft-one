@@ -12,8 +12,11 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from app.core.http.capabilities import Capability
 from app.core.money import DecimalStr
 from app.modules.procurement.enums import (
+    BillPaymentStatus,
     GoodsReceiptStatus,
     MatchStatus,
+    PayableStep,
+    PaymentMode,
     PoTransitionAction,
     PurchaseOrderStatus,
     RequisitionAction,
@@ -29,6 +32,8 @@ Unit = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max
 Currency = Annotated[str, StringConstraints(pattern=r"^(INR|EUR|USD|GBP)$")]
 LotCode = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
 Positive = Annotated[DecimalStr, Field(gt=0)]
+EntityCode = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[A-Z][A-Z0-9_]{1,19}$")]
+LineDescription = Annotated[str, StringConstraints(strip_whitespace=True, max_length=4000)]
 
 
 class Versioned(BaseModel):
@@ -69,6 +74,28 @@ class DocLink(BaseModel):
     number: str
     status: str
     path: str
+
+
+class BillingEntityBrief(BaseModel):
+    code: str
+    #: the short name; the code itself when the entity is no longer in the company settings
+    name: str
+
+
+class BillingEntityRead(BillingEntityBrief):
+    """As printed on the purchase order (read from the ``billing_entities`` setting)."""
+
+    legal_name: str | None
+    gstin: str | None
+    address_lines: list[str]
+    market: str | None
+    #: false when the code on the document is no longer among the company's billing entities
+    configured: bool
+
+
+class CurrencyTotal(BaseModel):
+    currency: str
+    amount: DecimalStr
 
 
 # ---- vendor items ---------------------------------------------------------------------------------------------
@@ -184,6 +211,8 @@ class ConvertToPo(BaseModel):
     #: requisition line id -> unit price (when no active vendor item gives one)
     unit_prices: dict[uuid.UUID, Positive] = Field(default_factory=dict)
     line_ids: list[uuid.UUID] | None = None
+    #: defaults to the company's default billing entity
+    billing_entity_code: EntityCode | None = None
 
 
 # ---- purchase orders ----------------------------------------------------------------------------------------------
@@ -199,13 +228,21 @@ class PoLineIn(BaseModel):
     expected_date: date | None = None
     over_receipt_tolerance_pct: Annotated[DecimalStr, Field(ge=0, le=100)] | None = None
     requisition_line_id: uuid.UUID | None = None
+    #: what the vendor should make or send, in the buyer's words (printed on the PO)
+    description: LineDescription | None = None
+    #: an image stored through ``POST /api/v1/files`` (purpose ``image``)
+    photo_file_id: uuid.UUID | None = None
 
 
 class PoCreate(BaseModel):
+    """The order date is never sent: it is the company's business date when the order is created."""
+
     model_config = ConfigDict(extra="forbid")
 
     vendor_party_id: uuid.UUID
     warehouse_id: uuid.UUID
+    #: required in effect when the company has billing entities; defaults to the default one
+    billing_entity_code: EntityCode | None = None
     currency: Currency | None = None
     vendor_reference: Ref | None = None
     notes: Note | None = None
@@ -220,7 +257,18 @@ class PoUpdate(BaseModel):
     expected_version: int = Field(ge=1)
     vendor_reference: Ref | None = None
     notes: Note | None = None
+    billing_entity_code: EntityCode | None = None
     lines: list[PoLineIn] | None = Field(default=None, min_length=1, max_length=200)
+
+
+class PoLineDetails(BaseModel):
+    """A draft line's description and photo. A field left out is kept; ``null`` clears it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    expected_version: int = Field(ge=1)
+    description: LineDescription | None = None
+    photo_file_id: uuid.UUID | None = None
 
 
 class PoTransition(BaseModel):
@@ -248,10 +296,19 @@ class LineCancel(BaseModel):
     reason: Reason
 
 
+class LinePhoto(BaseModel):
+    file_id: uuid.UUID
+    url: str
+    #: ``line``: the photo set on the line; ``product``: the product's primary image standing in for it
+    source: Literal["line", "product"]
+
+
 class PoLineRead(BaseModel):
     id: uuid.UUID
     line_no: int
     product: ProductBrief
+    description: str | None = None
+    photo: LinePhoto | None = None
     quantity: DecimalStr
     unit: str
     unit_price: DecimalStr
@@ -280,6 +337,7 @@ class PoSummary(BaseModel):
     id: uuid.UUID
     po_number: str
     status: PurchaseOrderStatus
+    billing_entity: BillingEntityBrief | None = None
     vendor: PartyBrief
     warehouse: WarehouseBrief
     owner: UserBrief
@@ -293,6 +351,10 @@ class PoSummary(BaseModel):
 
 
 class PoDetail(PoSummary):
+    #: the entity's legal name, GSTIN and address as printed (replaces the brief)
+    billing_entity_detail: BillingEntityRead | None = None
+    #: advances paid against this order (absent without ``procurement.payment.read``)
+    advance_paid_amount: DecimalStr | None = None
     vendor_reference: str | None
     notes: str | None
     requisition: DocLink | None
@@ -310,6 +372,21 @@ class PoDetail(PoSummary):
     bills: list[DocLink]
     allowed_transitions: list[PoTransitionAction]
     capabilities: dict[str, Capability]
+
+
+class EntityTotals(BaseModel):
+    #: null for orders placed without a billing entity
+    billing_entity: BillingEntityBrief | None
+    count: int
+    #: one total per currency (never summed across currencies); cancelled orders are left out
+    totals: list[CurrencyTotal]
+
+
+class PoEntityTotals(BaseModel):
+    """The purchase-order list's tabs: one per billing entity (configured ones first, even when empty) and All."""
+
+    entities: list[EntityTotals]
+    all: EntityTotals
 
 
 # ---- goods receipts -----------------------------------------------------------------------------------------------------
@@ -426,6 +503,15 @@ class BillLineRead(BaseModel):
     qty_billed_before: DecimalStr
 
 
+class BillPaymentRead(BaseModel):
+    payment_id: uuid.UUID
+    payment_number: str
+    payment_date: date
+    mode: PaymentMode
+    reference: str | None
+    amount: DecimalStr
+
+
 class BillRead(BaseModel):
     id: uuid.UUID
     bill_number: str
@@ -444,5 +530,105 @@ class BillRead(BaseModel):
     handed_off_at: datetime | None
     notes: str | None
     lines: list[BillLineRead]
+    payment_status: BillPaymentStatus
+    paid_amount: DecimalStr
+    outstanding_amount: DecimalStr
+    #: payments applied to this bill (absent without ``procurement.payment.read``)
+    payments: list[BillPaymentRead] | None = None
     capabilities: dict[str, Capability]
     version: int
+
+
+# ---- vendor payments and payables ---------------------------------------------------------------------------------------
+class PaymentAllocationIn(BaseModel):
+    """Exactly one target: a handed-off vendor bill, or a purchase order for an advance."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    vendor_bill_id: uuid.UUID | None = None
+    purchase_order_id: uuid.UUID | None = None
+    amount: Positive
+
+
+class VendorPaymentCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    vendor_party_id: uuid.UUID
+    #: defaults to the billing entity of the first allocation's purchase order
+    billing_entity_code: EntityCode | None = None
+    #: the day the money went out; defaults to today and is never in the future
+    payment_date: date | None = None
+    #: equals the sum of the allocations
+    amount: Positive
+    mode: PaymentMode
+    reference: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)] | None = None
+    note: Note | None = None
+    allocations: list[PaymentAllocationIn] = Field(min_length=1, max_length=50)
+
+
+class PaymentAllocationRead(BaseModel):
+    id: uuid.UUID
+    amount: DecimalStr
+    vendor_bill: DocLink | None
+    purchase_order: DocLink | None
+
+
+class VendorPaymentRead(BaseModel):
+    id: uuid.UUID
+    payment_number: str
+    vendor: PartyBrief
+    billing_entity: BillingEntityBrief | None
+    payment_date: date
+    amount: DecimalStr
+    currency: str
+    mode: PaymentMode
+    reference: str | None
+    note: str | None
+    recorded_by: UserBrief | None
+    recorded_at: datetime
+    allocations: list[PaymentAllocationRead]
+
+
+class PayableRow(BaseModel):
+    """A vendor bill on its way to being paid, or (step ``advances``) an advance paid against a purchase order."""
+
+    kind: Literal["bill", "advance"]
+    #: the vendor bill id, or the allocation id for an advance
+    id: uuid.UUID
+    step: PayableStep
+    vendor: PartyBrief
+    billing_entity: BillingEntityBrief | None
+    purchase_order: DocLink
+    bill_number: str | None
+    bill_date: date | None
+    bill_status: VendorBillStatus | None
+    match_status: MatchStatus | None
+    #: days since the bill date (business date), for bills
+    age_days: int | None
+    currency: str
+    total_amount: DecimalStr
+    paid_amount: DecimalStr
+    outstanding_amount: DecimalStr
+    payment_status: BillPaymentStatus | None
+    #: the latest payment on the row (advances: the advance's own payment)
+    last_payment_number: str | None
+    last_payment_date: date | None
+    path: str
+    version: int | None
+    capabilities: dict[str, Capability]
+
+
+class StepSummary(BaseModel):
+    step: PayableStep
+    count: int
+    #: per currency: outstanding for bills to pay or part paid, paid for paid bills and advances, total otherwise
+    totals: list[CurrencyTotal]
+
+
+class PayablesPage(BaseModel):
+    items: list[PayableRow]
+    total: int
+    limit: int
+    offset: int
+    #: every step under the same entity and vendor filters (the step tabs)
+    steps: list[StepSummary]

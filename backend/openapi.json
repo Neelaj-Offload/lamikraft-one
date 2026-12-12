@@ -3638,6 +3638,66 @@
         "title": "BillList",
         "type": "object"
       },
+      "BillPaymentRead": {
+        "properties": {
+          "amount": {
+            "examples": [
+              "5760.00"
+            ],
+            "pattern": "^-?\\d{1,14}(\\.\\d{1,6})?$",
+            "title": "Amount",
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/PaymentMode"
+          },
+          "payment_date": {
+            "format": "date",
+            "title": "Payment Date",
+            "type": "string"
+          },
+          "payment_id": {
+            "format": "uuid",
+            "title": "Payment Id",
+            "type": "string"
+          },
+          "payment_number": {
+            "title": "Payment Number",
+            "type": "string"
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference"
+          }
+        },
+        "required": [
+          "payment_id",
+          "payment_number",
+          "payment_date",
+          "mode",
+          "reference",
+          "amount"
+        ],
+        "title": "BillPaymentRead",
+        "type": "object"
+      },
+      "BillPaymentStatus": {
+        "description": "From the bill's payment allocations against its total.",
+        "enum": [
+          "unpaid",
+          "part_paid",
+          "paid"
+        ],
+        "title": "BillPaymentStatus",
+        "type": "string"
+      },
       "BillRead": {
         "properties": {
           "bill_date": {
@@ -3725,6 +3785,39 @@
             ],
             "title": "Notes"
           },
+          "outstanding_amount": {
+            "examples": [
+              "5760.00"
+            ],
+            "pattern": "^-?\\d{1,14}(\\.\\d{1,6})?$",
+            "title": "Outstanding Amount",
+            "type": "string"
+          },
+          "paid_amount": {
+            "examples": [
+              "5760.00"
+            ],
+            "pattern": "^-?\\d{1,14}(\\.\\d{1,6})?$",
+            "title": "Paid Amount",
+            "type": "string"
+          },
+          "payment_status": {
+            "$ref": "#/components/schemas/BillPaymentStatus"
+          },
+          "payments": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BillPaymentRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payments"
+          },
           "purchase_order": {
             "$ref": "#/components/schemas/DocLink"
           },
@@ -3781,10 +3874,99 @@
           "handed_off_at",
           "notes",
           "lines",
+          "payment_status",
+          "paid_amount",
+          "outstanding_amount",
           "capabilities",
           "version"
         ],
         "title": "BillRead",
+        "type": "object"
+      },
+      "BillingEntityBrief": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ],
+        "title": "BillingEntityBrief",
+        "type": "object"
+      },
+      "BillingEntityRead": {
+        "description": "As printed on the purchase order (read from the ``billing_entities`` setting).",
+        "properties": {
+          "address_lines": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Address Lines",
+            "type": "array"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "configured": {
+            "title": "Configured",
+            "type": "boolean"
+          },
+          "gstin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gstin"
+          },
+          "legal_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legal Name"
+          },
+          "market": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Market"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "legal_name",
+          "gstin",
+          "address_lines",
+          "market",
+          "configured"
+        ],
+        "title": "BillingEntityRead",
         "type": "object"
       },
       "BinCreate": {
@@ -10788,6 +10970,18 @@
       "ConvertToPo": {
         "additionalProperties": false,
         "properties": {
+          "billing_entity_code": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z][A-Z0-9_]{1,19}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Billing Entity Code"
+          },
           "expected_version": {
             "minimum": 1.0,
             "title": "Expected Version",
@@ -12063,6 +12257,28 @@
           "exponent"
         ],
         "title": "CurrencyRead",
+        "type": "object"
+      },
+      "CurrencyTotal": {
+        "properties": {
+          "amount": {
+            "examples": [
+              "5760.00"
+            ],
+            "pattern": "^-?\\d{1,14}(\\.\\d{1,6})?$",
+            "title": "Amount",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          }
+        },
+        "required": [
+          "currency",
+          "amount"
+        ],
+        "title": "CurrencyTotal",
         "type": "object"
       },
       "CursorPage_AuditEntryRead_": {
@@ -17143,6 +17359,38 @@
         ],
         "title": "EnrolmentStatus",
         "type": "string"
+      },
+      "EntityTotals": {
+        "properties": {
+          "billing_entity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BillingEntityBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "totals": {
+            "items": {
+              "$ref": "#/components/schemas/CurrencyTotal"
+            },
+            "title": "Totals",
+            "type": "array"
+          }
+        },
+        "required": [
+          "billing_entity",
+          "count",
+          "totals"
+        ],
+        "title": "EntityTotals",
+        "type": "object"
       },
       "ErrorCard": {
         "properties": {
@@ -24491,6 +24739,34 @@
           "reason"
         ],
         "title": "LineOverride",
+        "type": "object"
+      },
+      "LinePhoto": {
+        "properties": {
+          "file_id": {
+            "format": "uuid",
+            "title": "File Id",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "line",
+              "product"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file_id",
+          "url",
+          "source"
+        ],
+        "title": "LinePhoto",
         "type": "object"
       },
       "LineReserveOutcome": {
@@ -34314,6 +34590,355 @@
         "title": "PasswordResetRequestBody",
         "type": "object"
       },
+      "PayableRow": {
+        "description": "A vendor bill on its way to being paid, or (step ``advances``) an advance paid against a purchase order.",
+        "properties": {
+          "age_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age Days"
+          },
+          "bill_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bill Date"
+          },
+          "bill_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bill Number"
+          },
+          "bill_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VendorBillStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "billing_entity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BillingEntityBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "capabilities": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Capability"
+            },
+            "title": "Capabilities",
+            "type": "object"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "bill",
+              "advance"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "last_payment_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Payment Date"
+          },
+          "last_payment_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Payment Number"
+          },
+          "match_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MatchStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "outstanding_amount": {
+            "examples": [
+              "5760.00"
+            ],
+            "pattern": "^-?\\d{1,14}(\\.\\d{1,6})?$",
+            "title": "Outstanding Amount",
+            "type": "string"
+          },
+          "paid_amount": {
+            "examples": [
+              "5760.00"
+            ],
+            "pattern": "^-?\\d{1,14}(\\.\\d{1,6})?$",
+            "title": "Paid Amount",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "payment_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BillPaymentStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "purchase_order": {
+            "$ref": "#/components/schemas/DocLink"
+          },
+          "step": {
+            "$ref": "#/components/schemas/PayableStep"
+          },
+          "total_amount": {
+            "examples": [
+              "5760.00"
+            ],
+            "pattern": "^-?\\d{1,14}(\\.\\d{1,6})?$",
+            "title": "Total Amount",
+            "type": "string"
+          },
+          "vendor": {
+            "$ref": "#/components/schemas/PartyBrief"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "step",
+          "vendor",
+          "billing_entity",
+          "purchase_order",
+          "bill_number",
+          "bill_date",
+          "bill_status",
+          "match_status",
+          "age_days",
+          "currency",
+          "total_amount",
+          "paid_amount",
+          "outstanding_amount",
+          "payment_status",
+          "last_payment_number",
+          "last_payment_date",
+          "path",
+          "version",
+          "capabilities"
+        ],
+        "title": "PayableRow",
+        "type": "object"
+      },
+      "PayableStep": {
+        "description": "Where a vendor bill (or an advance) stands on the way to being paid.",
+        "enum": [
+          "to_approve",
+          "to_pay",
+          "part_paid",
+          "paid",
+          "advances"
+        ],
+        "title": "PayableStep",
+        "type": "string"
+      },
+      "PayablesPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PayableRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/StepSummary"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset",
+          "steps"
+        ],
+        "title": "PayablesPage",
+        "type": "object"
+      },
+      "PaymentAllocationIn": {
+        "additionalProperties": false,
+        "description": "Exactly one target: a handed-off vendor bill, or a purchase order for an advance.",
+        "properties": {
+          "amount": {
+            "examples": [
+              "5760.00"
+            ],
+            "pattern": "^-?\\d{1,14}(\\.\\d{1,6})?$",
+            "title": "Amount",
+            "type": "string"
+          },
+          "purchase_order_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purchase Order Id"
+          },
+          "vendor_bill_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vendor Bill Id"
+          }
+        },
+        "required": [
+          "amount"
+        ],
+        "title": "PaymentAllocationIn",
+        "type": "object"
+      },
+      "PaymentAllocationRead": {
+        "properties": {
+          "amount": {
+            "examples": [
+              "5760.00"
+            ],
+            "pattern": "^-?\\d{1,14}(\\.\\d{1,6})?$",
+            "title": "Amount",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "purchase_order": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocLink"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vendor_bill": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocLink"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "amount",
+          "vendor_bill",
+          "purchase_order"
+        ],
+        "title": "PaymentAllocationRead",
+        "type": "object"
+      },
+      "PaymentMode": {
+        "enum": [
+          "bank_transfer",
+          "cheque",
+          "upi",
+          "cash",
+          "other"
+        ],
+        "title": "PaymentMode",
+        "type": "string"
+      },
       "PermissionCatalogue": {
         "properties": {
           "items": {
@@ -36286,7 +36911,20 @@
       },
       "PoCreate": {
         "additionalProperties": false,
+        "description": "The order date is never sent: it is the company's business date when the order is created.",
         "properties": {
+          "billing_entity_code": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z][A-Z0-9_]{1,19}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Billing Entity Code"
+          },
           "currency": {
             "anyOf": [
               {
@@ -36354,6 +36992,21 @@
       },
       "PoDetail": {
         "properties": {
+          "advance_paid_amount": {
+            "anyOf": [
+              {
+                "examples": [
+                  "5760.00"
+                ],
+                "pattern": "^-?\\d{1,14}(\\.\\d{1,6})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Advance Paid Amount"
+          },
           "allowed_transitions": {
             "items": {
               "$ref": "#/components/schemas/PoTransitionAction"
@@ -36377,6 +37030,26 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/UserBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "billing_entity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BillingEntityBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "billing_entity_detail": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BillingEntityRead"
               },
               {
                 "type": "null"
@@ -36621,9 +37294,82 @@
         "title": "PoDetail",
         "type": "object"
       },
+      "PoEntityTotals": {
+        "description": "The purchase-order list's tabs: one per billing entity (configured ones first, even when empty) and All.",
+        "properties": {
+          "all": {
+            "$ref": "#/components/schemas/EntityTotals"
+          },
+          "entities": {
+            "items": {
+              "$ref": "#/components/schemas/EntityTotals"
+            },
+            "title": "Entities",
+            "type": "array"
+          }
+        },
+        "required": [
+          "entities",
+          "all"
+        ],
+        "title": "PoEntityTotals",
+        "type": "object"
+      },
+      "PoLineDetails": {
+        "additionalProperties": false,
+        "description": "A draft line's description and photo. A field left out is kept; ``null`` clears it.",
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "expected_version": {
+            "minimum": 1.0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "photo_file_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo File Id"
+          }
+        },
+        "required": [
+          "expected_version"
+        ],
+        "title": "PoLineDetails",
+        "type": "object"
+      },
       "PoLineIn": {
         "additionalProperties": false,
         "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
           "expected_date": {
             "anyOf": [
               {
@@ -36650,6 +37396,18 @@
               }
             ],
             "title": "Over Receipt Tolerance Pct"
+          },
+          "photo_file_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo File Id"
           },
           "price_override_reason": {
             "anyOf": [
@@ -36727,6 +37485,17 @@
       },
       "PoLineRead": {
         "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
           "expected_date": {
             "format": "date",
             "title": "Expected Date",
@@ -36771,6 +37540,16 @@
             "pattern": "^-?\\d{1,14}(\\.\\d{1,6})?$",
             "title": "Over Receipt Tolerance Pct",
             "type": "string"
+          },
+          "photo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LinePhoto"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "price_override_reason": {
             "anyOf": [
@@ -36925,6 +37704,16 @@
       },
       "PoSummary": {
         "properties": {
+          "billing_entity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BillingEntityBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "currency": {
             "title": "Currency",
             "type": "string"
@@ -37066,6 +37855,18 @@
         "additionalProperties": false,
         "description": "Draft edits replace the lines; header fields are optional.",
         "properties": {
+          "billing_entity_code": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z][A-Z0-9_]{1,19}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Billing Entity Code"
+          },
           "expected_version": {
             "minimum": 1.0,
             "title": "Expected Version",
@@ -55929,6 +56730,31 @@
         "title": "StepOut",
         "type": "object"
       },
+      "StepSummary": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "step": {
+            "$ref": "#/components/schemas/PayableStep"
+          },
+          "totals": {
+            "items": {
+              "$ref": "#/components/schemas/CurrencyTotal"
+            },
+            "title": "Totals",
+            "type": "array"
+          }
+        },
+        "required": [
+          "step",
+          "count",
+          "totals"
+        ],
+        "title": "StepSummary",
+        "type": "object"
+      },
       "StockAttributesRead": {
         "properties": {
           "hsn_sac": {
@@ -60198,6 +61024,200 @@
           "version"
         ],
         "title": "VendorItemRead",
+        "type": "object"
+      },
+      "VendorPaymentCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "allocations": {
+            "items": {
+              "$ref": "#/components/schemas/PaymentAllocationIn"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Allocations",
+            "type": "array"
+          },
+          "amount": {
+            "examples": [
+              "5760.00"
+            ],
+            "pattern": "^-?\\d{1,14}(\\.\\d{1,6})?$",
+            "title": "Amount",
+            "type": "string"
+          },
+          "billing_entity_code": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z][A-Z0-9_]{1,19}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Billing Entity Code"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/PaymentMode"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "payment_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Date"
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference"
+          },
+          "vendor_party_id": {
+            "format": "uuid",
+            "title": "Vendor Party Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "vendor_party_id",
+          "amount",
+          "mode",
+          "allocations"
+        ],
+        "title": "VendorPaymentCreate",
+        "type": "object"
+      },
+      "VendorPaymentRead": {
+        "properties": {
+          "allocations": {
+            "items": {
+              "$ref": "#/components/schemas/PaymentAllocationRead"
+            },
+            "title": "Allocations",
+            "type": "array"
+          },
+          "amount": {
+            "examples": [
+              "5760.00"
+            ],
+            "pattern": "^-?\\d{1,14}(\\.\\d{1,6})?$",
+            "title": "Amount",
+            "type": "string"
+          },
+          "billing_entity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BillingEntityBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/PaymentMode"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "payment_date": {
+            "format": "date",
+            "title": "Payment Date",
+            "type": "string"
+          },
+          "payment_number": {
+            "title": "Payment Number",
+            "type": "string"
+          },
+          "recorded_at": {
+            "format": "date-time",
+            "title": "Recorded At",
+            "type": "string"
+          },
+          "recorded_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference"
+          },
+          "vendor": {
+            "$ref": "#/components/schemas/PartyBrief"
+          }
+        },
+        "required": [
+          "id",
+          "payment_number",
+          "vendor",
+          "billing_entity",
+          "payment_date",
+          "amount",
+          "currency",
+          "mode",
+          "reference",
+          "note",
+          "recorded_by",
+          "recorded_at",
+          "allocations"
+        ],
+        "title": "VendorPaymentRead",
         "type": "object"
       },
       "VerificationRead": {
@@ -88083,8 +89103,115 @@
         }
       }
     },
+    "/api/v1/procurement/payables": {
+      "get": {
+        "description": "Vendor bills by step (to approve, to pay with age, part paid, paid) and advances, with every step's count\nand per-currency totals under the same entity and vendor filters.",
+        "operationId": "procurement_list_payables",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "step",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/PayableStep",
+              "default": "to_pay"
+            }
+          },
+          {
+            "in": "query",
+            "name": "billing_entity_code",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[A-Z][A-Z0-9_]{1,19}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Billing Entity Code"
+            }
+          },
+          {
+            "in": "query",
+            "name": "vendor_party_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Vendor Party Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayablesPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Payables",
+        "tags": [
+          "procurement"
+        ],
+        "x-authz": {
+          "kind": "permission",
+          "permissions": [
+            "procurement.payment.read"
+          ]
+        }
+      }
+    },
     "/api/v1/procurement/purchase-orders": {
       "get": {
+        "description": "Newest first; ``billing_entity_code`` narrows to one billing entity (the list's entity tabs).",
         "operationId": "procurement_list_purchase_orders",
         "parameters": [
           {
@@ -88148,6 +89275,23 @@
                 }
               ],
               "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "billing_entity_code",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[A-Z][A-Z0-9_]{1,19}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Billing Entity Code"
             }
           },
           {
@@ -88268,6 +89412,109 @@
           "kind": "permission",
           "permissions": [
             "procurement.purchase_order.create"
+          ]
+        }
+      }
+    },
+    "/api/v1/procurement/purchase-orders/entity-totals": {
+      "get": {
+        "description": "Count and per-currency totals per billing entity and for All, under the same filters as the list.",
+        "operationId": "procurement_get_purchase_order_entity_totals",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/PurchaseOrderStatus"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "vendor_party_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Vendor Party Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "overdue",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Overdue",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PoEntityTotals"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Purchase Order Entity Totals",
+        "tags": [
+          "procurement"
+        ],
+        "x-authz": {
+          "kind": "permission",
+          "permissions": [
+            "procurement.purchase_order.read"
           ]
         }
       }
@@ -88491,6 +89738,93 @@
           "kind": "permission",
           "permissions": [
             "procurement.vendor_bill.read"
+          ]
+        }
+      }
+    },
+    "/api/v1/procurement/purchase-orders/{po_id}/lines/{line_id}": {
+      "patch": {
+        "description": "Draft only: the line's description and photo (a field left out is kept; ``null`` clears it).",
+        "operationId": "procurement_update_purchase_order_line",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "po_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Po Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "line_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Line Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PoLineDetails"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PoDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Purchase Order Line",
+        "tags": [
+          "procurement"
+        ],
+        "x-authz": {
+          "kind": "permission",
+          "permissions": [
+            "procurement.purchase_order.update"
           ]
         }
       }
@@ -89528,6 +90862,122 @@
           "kind": "permission",
           "permissions": [
             "procurement.vendor_item.manage"
+          ]
+        }
+      }
+    },
+    "/api/v1/procurement/vendor-payments": {
+      "post": {
+        "description": "Record money paid to a vendor, split over handed-off bills and advances on purchase orders.",
+        "operationId": "procurement_record_vendor_payment",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VendorPaymentCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorPaymentRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Record Vendor Payment",
+        "tags": [
+          "procurement"
+        ],
+        "x-authz": {
+          "kind": "permission",
+          "permissions": [
+            "procurement.payment.create"
+          ]
+        }
+      }
+    },
+    "/api/v1/procurement/vendor-payments/{payment_id}": {
+      "get": {
+        "operationId": "procurement_get_vendor_payment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "payment_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Payment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorPaymentRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Vendor Payment",
+        "tags": [
+          "procurement"
+        ],
+        "x-authz": {
+          "kind": "permission",
+          "permissions": [
+            "procurement.payment.read"
           ]
         }
       }

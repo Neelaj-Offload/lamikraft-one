@@ -276,6 +276,7 @@ Customer and vendor messages arriving through channels become `sales_customer_me
 | `procurement.purchase_order_line.expected_date_changed` | 1 | 4 | purchase_order_id, po_line_id, from_date, to_date | inventory.shortage_refresh, tasks.rules |
 | `procurement.goods_receipt.posted` | 1 | 4 | goods_receipt_id, purchase_order_id, line_ids[] | tasks.rules (ops.receipts), inventory.shortage_refresh |
 | `procurement.vendor_bill.mismatch_detected` / `.handed_off` | 1 | 4 | vendor_bill_id, match_status | tasks.rules |
+| `procurement.payment.recorded` | 1 | 7 | payment_id, payment_number, vendor_party_id, vendor_bill_ids[], purchase_order_ids[] | — |
 | `production.bom.approved` / `production.routing.approved` | 1 | 4 | bom_id or routing_id, version_no | — |
 | `production.work_order.released` / `.blocked` / `.unblocked` / `.completed` / `.closed` / `.cancelled` | 1 | 4 | work_order_id, wo_number, caused_by[{type, id}] | tasks.rules (ops.production_dependencies), inventory.shortage_refresh |
 | `production.capacity.overloaded` | 1 | 4 | work_center_id, date | tasks.rules |
