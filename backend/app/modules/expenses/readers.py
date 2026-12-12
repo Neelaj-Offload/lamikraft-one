@@ -7,6 +7,7 @@ import uuid
 from decimal import Decimal
 
 from app.core.errors import NotFound
+from app.core.money import quantize_money
 from app.modules.expenses.enums import ClaimStatus
 from app.modules.expenses.models import ExpenseClaim
 from app.modules.expenses.policies import READ, claim_path
@@ -45,7 +46,7 @@ def read_claim_facts(uow: UnitOfWork, claim_id: uuid.UUID) -> SourceFacts | None
             "category_label": category,
             "expense_date": claim.expense_date.isoformat(),
         },
-        money=[MoneyFact(amount=format(Decimal(claim.amount), "f"), currency=claim.currency)],
+        money=[MoneyFact(amount=format(quantize_money(Decimal(claim.amount), claim.currency), "f"), currency=claim.currency)],
     )
 
 

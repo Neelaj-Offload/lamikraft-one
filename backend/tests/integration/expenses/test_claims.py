@@ -17,6 +17,7 @@ from app.modules.expenses.schemas import ClaimUpdate
 from app.modules.tasks.models import Issue, Task, TaskCandidate
 from app.platform.audit.models import AuditLog
 from app.seed.context import D0
+from app.seed.world import keys
 from tests.integration.catalogue.world import build_personas
 from tests.integration.expenses.world import ANANYA, KABIR, MEERA, NEHA, PRIYA, RAVI, SAHIL, ExpWorld
 from tests.support import drain
@@ -73,6 +74,7 @@ def test_full_lifecycle_with_audit_events_and_inbox_tasks(exp_world: ExpWorld) -
     [task] = _open_tasks(w, issue)
     approvers = _candidates(w, task)
     assert task.kind == "approve_expense_claim" and {w.user_id(SAHIL), w.user_id(PRIYA)} <= approvers
+    assert task.title == f"Approve {c.claim_number} from {keys.PEOPLE[MEERA].name} (INR 640.00)"
     assert w.user_id(MEERA) not in approvers and w.user_id(ANANYA) not in approvers
     # the claimant and finance may not approve; management may
     with pytest.raises(Forbidden):
