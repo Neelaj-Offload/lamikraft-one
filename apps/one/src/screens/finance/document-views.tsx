@@ -189,6 +189,7 @@ export function OverviewView({ doc, credit, run, pending, offline }: { doc: Invo
                 <Money value={doc.subtotal} />
               </LedgerLine>
               <LedgerLine label="Tax">{doc.tax ? <Money value={doc.tax} /> : (TAX_STATUS_LABEL.not_configured ?? "Tax not calculated")}</LedgerLine>
+              {doc.tax && doc.gst ? <GstLines gst={doc.gst} /> : null}
             </dl>
             <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-1 border-t border-on-inverse/20 pt-5">
               <span className="t-label">Total</span>
@@ -220,6 +221,8 @@ export function OverviewView({ doc, credit, run, pending, offline }: { doc: Invo
             </div>
           </GlassPanel>
 
+          {doc.gst ? <PlaceOfSupply gst={doc.gst} /> : null}
+
           {doc.related.length > 0 ? (
             <GlassPanel padding="md" className="rise" title="Linked records" titleAs="h2">
               <KeyValue
@@ -238,6 +241,64 @@ export function OverviewView({ doc, credit, run, pending, offline }: { doc: Invo
         </>
       }
     />
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// GST: CGST + SGST within the state, IGST across states and for exports
+
+type Gst = NonNullable<InvoiceDetail["gst"]>;
+
+const TREATMENT_LABEL: Record<Gst["treatment"], string> = {
+  intra_state: "Within the state (CGST + SGST)",
+  inter_state: "Another state (IGST)",
+  export: "Export (IGST)",
+};
+
+const GST_FLAG_TEXT: Record<string, string> = {
+  customer_state_missing: "The customer's state is not recorded.",
+  company_state_missing: "The company's state is not recorded.",
+};
+
+function GstLines({ gst }: { gst: Gst }) {
+  if (gst.treatment === "intra_state") {
+    return (
+      <>
+        <LedgerLine label="of which CGST">{gst.cgst ? <Money value={gst.cgst} /> : <Dash />}</LedgerLine>
+        <LedgerLine label="of which SGST">{gst.sgst ? <Money value={gst.sgst} /> : <Dash />}</LedgerLine>
+      </>
+    );
+  }
+  return <LedgerLine label="of which IGST">{gst.igst ? <Money value={gst.igst} /> : <Dash />}</LedgerLine>;
+}
+
+function stateText(name: string | null, code: string | null): string {
+  return name ? `${name}${code ? ` (${code})` : ""}` : "Not recorded";
+}
+
+export function PlaceOfSupply({ gst }: { gst: Gst }) {
+  return (
+    <GlassPanel padding="md" className="rise flex flex-col gap-3" title="GST" titleAs="h2">
+      <KeyValue
+        rows
+        items={[
+          { label: "Treatment", value: TREATMENT_LABEL[gst.treatment] },
+          { label: "Place of supply", value: gst.treatment === "export" ? "Outside India" : stateText(gst.place_of_supply, gst.place_of_supply_code) },
+          { label: "Our state", value: stateText(gst.supplier_state, gst.supplier_state_code) },
+        ]}
+      />
+      {gst.flags.length > 0 ? (
+        <div className="flex flex-col items-start gap-1">
+          <Badge tone="amber" icon="info">
+            Treatment assumed
+          </Badge>
+          <p className="t-body-sm text-ink-2">
+            {gst.flags.map((flag) => GST_FLAG_TEXT[flag] ?? humanise(flag)).join(" ")} The company&apos;s rule for a missing state decided it; check the place of supply.
+          </p>
+        </div>
+      ) : null}
+      <p className="t-caption text-ink-3">{gst.stored ? "Stored when the invoice was issued." : "Decided again at issue from the customer's details."}</p>
+    </GlassPanel>
   );
 }
 

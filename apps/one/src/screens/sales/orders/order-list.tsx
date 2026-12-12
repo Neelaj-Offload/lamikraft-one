@@ -2,14 +2,18 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { fetchOrders, ORDER_STATUSES, ORDERS_PAGE_SIZE, type OrderSummary } from "@/features/orders/api";
 import { orderListHref, type OrderListState } from "@/features/orders/list-state";
 import { queryKeys } from "@/lib/api/query-keys";
+import { useSession } from "@/lib/session/context";
+import { useOrderMargins, type OrderMarginSummary } from "~/data/finance-tally";
+import { COST_READ } from "~/data/products";
 import { asRoute, FULFILMENT_LABEL, orderStatus } from "~/data/sales-deals";
+import { marginTone } from "~/data/tally-export";
 import { Page, PageHeader } from "~/shell/page";
 import { ErrorBlock } from "~/shell/states";
-import { Badge, ButtonLink, ChipGroup, ChipLink, Code, DataTable, DateText, EmptyState, GlassPanel, Money, PageSummary, Pagination, SearchField, type Column, type Tone } from "~/ui";
+import { Badge, ButtonLink, ChipGroup, ChipLink, Code, Dash, DataTable, DateText, EmptyState, GlassPanel, Money, PageSummary, Pagination, SearchField, Skeleton, type Column, type Tone } from "~/ui";
 import { stagger, StatusBadge } from "../quotations/parts";
 
 const FULFILMENT_TONE: Record<string, Tone> = { none: "neutral", partial: "amber", complete: "leaf" };
@@ -52,6 +56,24 @@ const COLUMNS: Column<OrderSummary>[] = [
   { key: "date", header: "Ordered", hideOnMobile: true, cell: (order) => <DateText value={order.order_date} style="business" /> },
 ];
 
+/** The margin cell: margin % from the costs of record, with a note when some lines have no cost. */
+function MarginCell({ margin, loading }: { margin: OrderMarginSummary | undefined; loading: boolean }) {
+  if (!margin) return loading ? <Skeleton width={48} height={16} /> : <Dash />;
+  const flagged = margin.lines_without_cost > 0;
+  return (
+    <span className="flex flex-col items-end gap-0.5" data-restricted="true">
+      {margin.margin_percent !== null && margin.margin_percent !== undefined ? (
+        <Badge tone={marginTone(margin.margin_percent)} size="sm">
+          {margin.margin_percent}%
+        </Badge>
+      ) : (
+        <span className="t-caption text-ink-3">No cost</span>
+      )}
+      {flagged ? <span className="t-caption text-amber-text">{margin.lines_without_cost === 1 ? "1 line without cost" : `${margin.lines_without_cost} lines without cost`}</span> : null}
+    </span>
+  );
+}
+
 /** Orders: won quotations in motion. Search, status and page live in the URL. */
 export function OrderList({ state }: { state: OrderListState }) {
   const router = useRouter();
@@ -60,6 +82,22 @@ export function OrderList({ state }: { state: OrderListState }) {
     queryKey: queryKeys.orders.list({ q: state.q, status: state.status, offset: state.offset }),
     queryFn: ({ signal }) => fetchOrders(state, signal),
   });
+  const { permissionKeys } = useSession();
+  const canReadCost = permissionKeys.has(COST_READ);
+  const ids = useMemo(() => (query.data?.items ?? []).map((order) => order.id), [query.data]);
+  const margins = useOrderMargins(ids, canReadCost);
+  const columns = useMemo<Column<OrderSummary>[]>(() => {
+    if (!canReadCost) return COLUMNS;
+    const byOrder = new Map((margins.data ?? []).map((m) => [m.order_id, m]));
+    const margin: Column<OrderSummary> = {
+      key: "margin",
+      header: "Margin",
+      numeric: true,
+      hideOnMobile: true,
+      cell: (order) => <MarginCell margin={byOrder.get(order.id)} loading={margins.isPending} />,
+    };
+    return [...COLUMNS.slice(0, 5), margin, ...COLUMNS.slice(5)];
+  }, [canReadCost, margins.data, margins.isPending]);
   const href = (next: Partial<OrderListState>) => asRoute(orderListHref({ ...state, offset: 0, ...next }));
   const filtered = Boolean(state.q.trim() || state.status);
   const limit = query.data?.limit || ORDERS_PAGE_SIZE;
@@ -99,7 +137,7 @@ export function OrderList({ state }: { state: OrderListState }) {
         <GlassPanel padding="none" className="rise min-w-0" style={stagger(2)}>
           <DataTable
             label="Orders"
-            columns={COLUMNS}
+            columns={columns}
             rows={query.data?.items ?? []}
             rowKey={(order) => order.id}
             rowHref={(order) => asRoute(order.path)}

@@ -9,6 +9,7 @@ import { Page, PageHeader, PageSection } from "~/shell/page";
 import { ErrorBlock } from "~/shell/states";
 import { Badge, Banner, Button, ButtonLink, Code, CountUp, DataTable, DateText, EmptyState, GlassPanel, Skeleton, StatTile, toast, type Column } from "~/ui";
 import { DemoBadge, Percent, stagger, StatusBadge } from "./parts";
+import { InvoiceSeriesPanel, TallyExportPanel } from "./tally-panels";
 
 const FAILED = "That did not go through";
 const plural = (count: number, one: string, many: string) => (count === 1 ? `1 ${one}` : `${count} ${many}`);
@@ -139,6 +140,9 @@ export function AccountingSync({ exportId }: { exportId: string | null }) {
           </GlassPanel>
         )}
       </PageSection>
+
+      {canRun ? <TallyExportPanel index={2} /> : null}
+      <InvoiceSeriesPanel index={3} />
 
       <TaxProfiles canVerify={canVerify} />
     </Page>
@@ -310,7 +314,7 @@ function TaxProfiles({ canVerify }: { canVerify: boolean }) {
       <PageSection
         title="Tax profiles"
         description="Rates your business entered, each with its source, and checked by a second person. Lamikraft One never invents a rate."
-        index={2}
+        index={4}
       >
         {query.isError ? (
           <ErrorBlock error={query.error} what="The tax profiles" onRetry={() => void query.refetch()} />
