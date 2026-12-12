@@ -88,6 +88,17 @@ export const extraRoutes: readonly RouteDefinition[] = [
     requiredPermission: "catalogue.",
     access: "session",
   },
+  {
+    // December 2026 scope (docs/superpowers/specs/2026-12-12-december-scope-design.md, L7): pieces per sheet.
+    id: "products-yield-calculator",
+    path: "/products/yield-calculator",
+    label: "Yield calculator",
+    area: "products",
+    navGroup: null,
+    mobileTab: "work",
+    requiredPermission: "cutting.calculation.",
+    access: "session",
+  },
 ];
 
 const compiledExtra = extraRoutes.map((route) => ({ route, pattern: compileRoutePattern(route.path) }));
