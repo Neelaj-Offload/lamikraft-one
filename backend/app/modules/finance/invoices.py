@@ -23,7 +23,7 @@ from app.core.money import quantize_unit_price
 from app.core.text import LIKE_ESCAPE, contains_pattern, tokens
 from app.modules.finance import common as c
 from app.modules.finance import events as ev
-from app.modules.finance import gate
+from app.modules.finance import gate, gst_invoice
 from app.modules.finance.enums import (
     DocType,
     InvoiceAction,
@@ -496,11 +496,19 @@ def _issue(uow: UnitOfWork, inv: Invoice) -> IssueResult:
         return IssueResult(issued=False, blockers=list(result.blockers), detail=detail(uow, inv))
     day = c.today(uow)
     key = "finance.credit_note" if inv.doc_type == DocType.CREDIT_NOTE.value else "finance.invoice"
+    inv.billing_snapshot = gate.billing_snapshot(uow, inv.party_id)
+    # the GST split is stored with the issue; lines are frozen once the status is issued (and a number may only sit
+    # on an issued document), so the split is flushed before the number is assigned
+    gst_invoice.store(uow, inv, lines)
+    uow.flush()
+    if key == "finance.invoice":
+        from app.modules.finance import series
+
+        series.apply(uow)  # the company's invoice series (finance_invoicing) owns the number format
     inv.document_number = uow.allocate_number(key, document_date=day, resource_type="finance.invoice", resource_id=inv.id)
     inv.document_date = day
     if inv.doc_type == DocType.INVOICE.value:
         inv.due_date = day + timedelta(days=inv.payment_due_days) if inv.payment_due_days is not None else None
-    inv.billing_snapshot = gate.billing_snapshot(uow, inv.party_id)
     inv.status, inv.issued_by, inv.issued_at, inv.last_blockers = S.ISSUED.value, uow.actor.user_id, uow.now(), []
     inv.search_text = _search_text(inv)
     uow.flush()
@@ -538,8 +546,11 @@ def _lock_quantity_sources(uow: UnitOfWork, lines: list[InvoiceLine]) -> None:
 # =====================================================================================================
 # reads
 # =====================================================================================================
-def _line_read(ln: InvoiceLine, currency: str, creditable: Decimal | None = None) -> InvoiceLineRead:
+def _line_read(ln: InvoiceLine, currency: str, creditable: Decimal | None = None, split: Any = None) -> InvoiceLineRead:
     return InvoiceLineRead(
+        cgst_amount=c.money(split.cgst, currency) if split else None,
+        sgst_amount=c.money(split.sgst, currency) if split else None,
+        igst_amount=c.money(split.igst, currency) if split else None,
         id=ln.id, line_no=ln.line_no, description=ln.description, item_code=ln.item_code, hsn_sac=ln.hsn_sac,
         quantity=Decimal(ln.quantity), uom_code=ln.uom_code, unit_price=c.m(ln.unit_price, currency),
         amount=c.m(ln.amount, currency), tax_rate_percent=ln.tax_rate_percent,
@@ -638,6 +649,7 @@ def detail(uow: UnitOfWork, inv: Invoice) -> InvoiceDetail:
         if frm == inv.status and caps[a].allowed
     ]
     base = _summary(uow, inv, to_inv, today, parties, people)
+    splits = gst_invoice.line_splits(uow, inv, lines)
     return InvoiceDetail(
         **base.model_dump(),
         billing=dict(inv.billing_snapshot or {}),
@@ -649,9 +661,11 @@ def detail(uow: UnitOfWork, inv: Invoice) -> InvoiceDetail:
         credited=c.m(credited_total, inv.currency),
         customer_reference=inv.customer_reference, notes=inv.notes, reason_code=inv.reason_code,
         lines=[
-            _line_read(ln, inv.currency, (Decimal(ln.quantity) - credited_qty.get(ln.id, c.ZERO)) if is_open_invoice else None)
+            _line_read(ln, inv.currency, (Decimal(ln.quantity) - credited_qty.get(ln.id, c.ZERO)) if is_open_invoice else None,
+                       splits.get(ln.id))
             for ln in lines
         ],
+        gst=gst_invoice.read(uow, inv, lines),
         history=[
             InvoiceHistoryRead(action=h.action, from_status=h.from_status, to_status=h.to_status,
                                actor=people.get(h.actor_user_id) if h.actor_user_id else None, reason_code=h.reason_code,

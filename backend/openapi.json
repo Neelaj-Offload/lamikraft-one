@@ -20234,6 +20234,119 @@
         "title": "GroupRead",
         "type": "object"
       },
+      "GstSplitRead": {
+        "description": "Place of supply and the CGST/SGST or IGST split of the invoice tax (December scope L5). ``stored`` is true once\nissued (frozen with the invoice); a draft shows what issue would store with today's data.",
+        "properties": {
+          "cgst": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "flags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Flags",
+            "type": "array"
+          },
+          "igst": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "place_of_supply": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place Of Supply"
+          },
+          "place_of_supply_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place Of Supply Code"
+          },
+          "sgst": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stored": {
+            "title": "Stored",
+            "type": "boolean"
+          },
+          "supplier_state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier State"
+          },
+          "supplier_state_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier State Code"
+          },
+          "treatment": {
+            "enum": [
+              "intra_state",
+              "inter_state",
+              "export"
+            ],
+            "title": "Treatment",
+            "type": "string"
+          }
+        },
+        "required": [
+          "treatment",
+          "supplier_state_code",
+          "supplier_state",
+          "place_of_supply_code",
+          "place_of_supply",
+          "cgst",
+          "sgst",
+          "igst",
+          "flags",
+          "stored"
+        ],
+        "title": "GstSplitRead",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -22282,6 +22395,16 @@
           "gate": {
             "$ref": "#/components/schemas/IssueGate"
           },
+          "gst": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GstSplitRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "history": {
             "items": {
               "$ref": "#/components/schemas/InvoiceHistoryRead"
@@ -22670,6 +22793,16 @@
           "amount": {
             "$ref": "#/components/schemas/Money"
           },
+          "cgst_amount": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "challan_id": {
             "anyOf": [
               {
@@ -22741,6 +22874,16 @@
             "title": "Id",
             "type": "string"
           },
+          "igst_amount": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "item_code": {
             "anyOf": [
               {
@@ -22775,6 +22918,16 @@
             "pattern": "^-?\\d{1,14}(\\.\\d{1,6})?$",
             "title": "Quantity",
             "type": "string"
+          },
+          "sgst_amount": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "so_line_id": {
             "anyOf": [
@@ -22840,6 +22993,123 @@
           "product_id"
         ],
         "title": "InvoiceLineRead",
+        "type": "object"
+      },
+      "InvoiceSeriesRead": {
+        "properties": {
+          "capabilities": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Capability"
+            },
+            "title": "Capabilities",
+            "type": "object"
+          },
+          "default_pattern": {
+            "title": "Default Pattern",
+            "type": "string"
+          },
+          "invoice_number_pattern": {
+            "title": "Invoice Number Pattern",
+            "type": "string"
+          },
+          "invoice_number_reset": {
+            "enum": [
+              "financial_year",
+              "never"
+            ],
+            "title": "Invoice Number Reset",
+            "type": "string"
+          },
+          "missing_state_treatment": {
+            "enum": [
+              "intra_state",
+              "inter_state"
+            ],
+            "title": "Missing State Treatment",
+            "type": "string"
+          },
+          "next_document_number": {
+            "title": "Next Document Number",
+            "type": "string"
+          },
+          "next_number": {
+            "title": "Next Number",
+            "type": "integer"
+          },
+          "period": {
+            "title": "Period",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "invoice_number_pattern",
+          "invoice_number_reset",
+          "missing_state_treatment",
+          "default_pattern",
+          "period",
+          "next_number",
+          "next_document_number",
+          "version",
+          "capabilities"
+        ],
+        "title": "InvoiceSeriesRead",
+        "type": "object"
+      },
+      "InvoiceSeriesUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_version": {
+            "minimum": 0.0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "invoice_number_pattern": {
+            "maxLength": 60,
+            "minLength": 5,
+            "title": "Invoice Number Pattern",
+            "type": "string"
+          },
+          "invoice_number_reset": {
+            "default": "financial_year",
+            "enum": [
+              "financial_year",
+              "never"
+            ],
+            "title": "Invoice Number Reset",
+            "type": "string"
+          },
+          "missing_state_treatment": {
+            "default": "intra_state",
+            "enum": [
+              "intra_state",
+              "inter_state"
+            ],
+            "title": "Missing State Treatment",
+            "type": "string"
+          },
+          "next_number": {
+            "anyOf": [
+              {
+                "maximum": 999999999.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Number"
+          }
+        },
+        "required": [
+          "expected_version",
+          "invoice_number_pattern"
+        ],
+        "title": "InvoiceSeriesUpdate",
         "type": "object"
       },
       "InvoiceStatus": {
@@ -30271,6 +30541,240 @@
           "path"
         ],
         "title": "OrderLineRef",
+        "type": "object"
+      },
+      "OrderMargin": {
+        "description": "An order's margin: revenue (order value net of tax, costed lines only) − cost of record × quantity\n(restricted: redacted without ``pricing.cost.read``). Lines without a usable cost are counted and flagged.",
+        "properties": {
+          "cost": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "currency": {
+            "enum": [
+              "INR",
+              "EUR",
+              "USD",
+              "GBP"
+            ],
+            "title": "Currency",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/OrderMarginLine"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "lines_without_cost": {
+            "title": "Lines Without Cost",
+            "type": "integer"
+          },
+          "margin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "margin_percent": {
+            "anyOf": [
+              {
+                "examples": [
+                  "5760.00"
+                ],
+                "pattern": "^-?\\d{1,14}(\\.\\d{1,6})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin Percent"
+          },
+          "order_id": {
+            "format": "uuid",
+            "title": "Order Id",
+            "type": "string"
+          },
+          "order_number": {
+            "title": "Order Number",
+            "type": "string"
+          },
+          "redacted_fields": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Redacted Fields",
+            "type": "array"
+          },
+          "revenue": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "order_id",
+          "order_number",
+          "currency",
+          "lines_without_cost",
+          "lines"
+        ],
+        "title": "OrderMargin",
+        "type": "object"
+      },
+      "OrderMarginLine": {
+        "properties": {
+          "cost": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cost_status": {
+            "enum": [
+              "ok",
+              "missing",
+              "unit_mismatch",
+              "currency_mismatch",
+              "no_product",
+              "no_price"
+            ],
+            "title": "Cost Status",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "line_no": {
+            "title": "Line No",
+            "type": "integer"
+          },
+          "quantity": {
+            "examples": [
+              "5760.00"
+            ],
+            "pattern": "^-?\\d{1,14}(\\.\\d{1,6})?$",
+            "title": "Quantity",
+            "type": "string"
+          },
+          "revenue": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "uom_code": {
+            "title": "Uom Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "line_no",
+          "description",
+          "quantity",
+          "uom_code",
+          "cost_status"
+        ],
+        "title": "OrderMarginLine",
+        "type": "object"
+      },
+      "OrderMarginSummary": {
+        "description": "One row of the orders-list margin column (same rules as ``OrderMargin``, without the lines).",
+        "properties": {
+          "currency": {
+            "enum": [
+              "INR",
+              "EUR",
+              "USD",
+              "GBP"
+            ],
+            "title": "Currency",
+            "type": "string"
+          },
+          "lines_without_cost": {
+            "title": "Lines Without Cost",
+            "type": "integer"
+          },
+          "margin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "margin_percent": {
+            "anyOf": [
+              {
+                "examples": [
+                  "5760.00"
+                ],
+                "pattern": "^-?\\d{1,14}(\\.\\d{1,6})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin Percent"
+          },
+          "order_id": {
+            "format": "uuid",
+            "title": "Order Id",
+            "type": "string"
+          },
+          "redacted_fields": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Redacted Fields",
+            "type": "array"
+          },
+          "revenue": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "order_id",
+          "currency",
+          "lines_without_cost"
+        ],
+        "title": "OrderMarginSummary",
         "type": "object"
       },
       "OrderPartyRef": {
@@ -74556,6 +75060,99 @@
         }
       }
     },
+    "/api/v1/finance/invoice-series": {
+      "get": {
+        "description": "The invoice number series (the ``finance_invoicing`` setting): pattern, yearly reset, the GST rule for a\nmissing state, and the number the next issued invoice gets.",
+        "operationId": "finance_get_invoice_series",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceSeriesRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Invoice Series",
+        "tags": [
+          "finance"
+        ],
+        "x-authz": {
+          "kind": "permission",
+          "permissions": [
+            "finance.invoice.read"
+          ]
+        }
+      },
+      "put": {
+        "description": "Change the invoice number pattern / reset and the missing-state rule (recent sign-in; ``expected_version`` is\nthe setting's version, 0 while the default applies). ``next_number`` moves this period's counter forward once so\nthe series continues from Tally's count (never backwards; numbers are never reused).",
+        "operationId": "finance_update_invoice_series",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceSeriesUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceSeriesRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Invoice Series",
+        "tags": [
+          "finance"
+        ],
+        "x-authz": {
+          "kind": "permission",
+          "permissions": [
+            "finance.configuration.manage"
+          ]
+        }
+      }
+    },
     "/api/v1/finance/invoice-suggestions": {
       "get": {
         "description": "One suggestion per issued Outward challan to a customer; draft from it (``POST /invoices`` with\n``suggestion_id``) or dismiss it with a reason.",
@@ -75257,6 +75854,114 @@
         }
       }
     },
+    "/api/v1/finance/orders/margins": {
+      "get": {
+        "description": "Margins of up to 100 visible orders (the orders-list column); orders outside the actor's scope are left out.\nFigures are null (``redacted_fields``) without ``pricing.cost.read``.",
+        "operationId": "finance_list_order_margins",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "maxItems": 100,
+              "title": "Order Id",
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/OrderMarginSummary"
+                  },
+                  "title": "Response Finance List Order Margins",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Order Margins",
+        "tags": [
+          "finance"
+        ],
+        "x-authz": {
+          "kind": "permission",
+          "permissions": [
+            "orders.sales_order.read"
+          ]
+        }
+      }
+    },
+    "/api/v1/finance/orders/{order_id}/margin": {
+      "get": {
+        "description": "A visible order's margin: revenue (order value net of tax) − cost of record × quantity, margin and margin %;\nlines without a usable cost of record are flagged. Figures are null without ``pricing.cost.read``; never exposed\nto a model.",
+        "operationId": "finance_get_order_margin",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Order Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderMargin"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Order Margin",
+        "tags": [
+          "finance"
+        ],
+        "x-authz": {
+          "kind": "permission",
+          "permissions": [
+            "orders.sales_order.read"
+          ]
+        }
+      }
+    },
     "/api/v1/finance/quotes/{quote_id}/margin": {
       "get": {
         "description": "A visible quote's margin from the costs of record; revenue, cost and margin are null (``redacted_fields``)\nwithout ``pricing.cost.read``. Never exposed to a model.",
@@ -75725,6 +76430,76 @@
           "kind": "permission",
           "permissions": [
             "finance.invoice.read"
+          ]
+        }
+      }
+    },
+    "/api/v1/finance/tally/sales-vouchers.csv": {
+      "get": {
+        "description": "Issued invoices of the period as Tally sales vouchers, one row per invoice line (date, voucher type and number,\nparty, GSTIN, state, ledger, item, HSN, quantity, rate, taxable value, CGST, SGST, IGST, total). Credit notes are\nnot included. ``registered_only`` keeps customers with a GSTIN. Formula-inert CSV; the layout is to be confirmed\nby the accounts team (docs/runbooks/tally-export.md).",
+        "operationId": "finance_export_tally_sales_vouchers",
+        "parameters": [
+          {
+            "description": "First document date (inclusive)",
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "description": "First document date (inclusive)",
+              "format": "date",
+              "title": "From",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last document date (inclusive); at most a year after from",
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "description": "Last document date (inclusive); at most a year after from",
+              "format": "date",
+              "title": "To",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "registered_only",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Registered Only",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {}
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Tally Sales Vouchers",
+        "tags": [
+          "finance"
+        ],
+        "x-authz": {
+          "kind": "permission",
+          "permissions": [
+            "finance.accounting_export.run"
           ]
         }
       }

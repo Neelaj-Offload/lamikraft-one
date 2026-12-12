@@ -147,4 +147,13 @@ ACCOUNT_MAPPING = SettingDef(
     manage_permission="finance.configuration.manage",
     owner_module="finance",
 )
-SETTINGS = [FINANCE_POLICY, ACCOUNT_MAPPING]
+
+
+def _invoicing() -> SettingDef:
+    from app.modules.finance.series import INVOICING
+
+    return INVOICING
+
+
+#: ``finance_invoicing`` (series.py): the invoice number series and the GST missing-state rule
+SETTINGS = [FINANCE_POLICY, ACCOUNT_MAPPING, _invoicing()]

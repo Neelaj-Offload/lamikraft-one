@@ -57,6 +57,7 @@ from app.modules.finance.enums import (
     TaxProfileStatus,
     TaxStatus,
 )
+from app.modules.finance.gst import GstTreatment
 
 _CURRENCIES = "('INR', 'EUR', 'USD', 'GBP')"
 
@@ -151,6 +152,16 @@ class Invoice(TenantEntity, VersionMixin, BranchMixin, Base):
     #: user | agent | seed | suggestion
     origin: Mapped[str] = mapped_column(String(20), nullable=False, default="user")
     search_text: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    #: GST split, stored at issue (frozen with the invoice): intra_state (CGST + SGST) | inter_state | export (IGST)
+    gst_treatment: Mapped[str | None] = mapped_column(String(20), nullable=True, info={"enum": GstTreatment})
+    #: GST state codes (two digits) of the supplier and of the place of supply (null for an export or when unknown)
+    supplier_state_code: Mapped[str | None] = mapped_column(String(2), nullable=True)
+    place_of_supply_code: Mapped[str | None] = mapped_column(String(2), nullable=True)
+    cgst_amount: Mapped[Decimal | None] = mapped_column(Numeric(18, 4), nullable=True)
+    sgst_amount: Mapped[Decimal | None] = mapped_column(Numeric(18, 4), nullable=True)
+    igst_amount: Mapped[Decimal | None] = mapped_column(Numeric(18, 4), nullable=True)
+    #: customer_state_missing | company_state_missing (the company's missing-state rule decided the treatment)
+    gst_flags: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
 
     __table_args__ = (
         UniqueConstraint("company_id", "draft_ref", name="uq_finance_invoice_draft_ref"),
@@ -180,6 +191,13 @@ class Invoice(TenantEntity, VersionMixin, BranchMixin, Base):
         CheckConstraint("payment_due_days IS NULL OR payment_due_days BETWEEN 0 AND 365", name="due_days_range"),
         CheckConstraint("subtotal_amount >= 0 AND total_amount >= 0", name="amounts_non_negative"),
         CheckConstraint("(status <> 'cancelled') OR cancel_reason_code IS NOT NULL", name="cancelled_has_reason"),
+        CheckConstraint(
+            "gst_treatment IS NULL OR tax_amount IS NULL OR "
+            "(COALESCE(cgst_amount, 0) + COALESCE(sgst_amount, 0) + COALESCE(igst_amount, 0) = tax_amount "
+            "AND (gst_treatment = 'intra_state' OR (COALESCE(cgst_amount, 0) = 0 AND COALESCE(sgst_amount, 0) = 0)) "
+            "AND (gst_treatment <> 'intra_state' OR COALESCE(igst_amount, 0) = 0))",
+            name="gst_split_sums",
+        ),
     )
 
 
@@ -215,6 +233,10 @@ class InvoiceLine(TenantEntity, Base):
     amount: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
     tax_rate_percent: Mapped[Decimal | None] = mapped_column(Numeric(7, 4), nullable=True)
     tax_amount: Mapped[Decimal | None] = mapped_column(Numeric(18, 4), nullable=True)
+    #: the line tax split, stored at issue; CGST + SGST + IGST = tax_amount
+    cgst_amount: Mapped[Decimal | None] = mapped_column(Numeric(18, 4), nullable=True)
+    sgst_amount: Mapped[Decimal | None] = mapped_column(Numeric(18, 4), nullable=True)
+    igst_amount: Mapped[Decimal | None] = mapped_column(Numeric(18, 4), nullable=True)
 
     __table_args__ = (
         UniqueConstraint("invoice_id", "line_no", name="uq_finance_invoice_line_no"),
@@ -229,6 +251,11 @@ class InvoiceLine(TenantEntity, Base):
         CheckConstraint("line_no > 0", name="line_no_positive"),
         CheckConstraint("quantity > 0", name="quantity_positive"),
         CheckConstraint("unit_price >= 0 AND amount >= 0", name="amounts_non_negative"),
+        CheckConstraint(
+            "(cgst_amount IS NULL AND sgst_amount IS NULL AND igst_amount IS NULL) OR "
+            "(tax_amount IS NOT NULL AND COALESCE(cgst_amount, 0) + COALESCE(sgst_amount, 0) + COALESCE(igst_amount, 0) = tax_amount)",
+            name="gst_split_sums",
+        ),
     )
 
 

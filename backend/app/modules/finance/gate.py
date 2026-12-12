@@ -88,6 +88,9 @@ def billing_snapshot(uow: UnitOfWork, party_id: uuid.UUID) -> dict[str, Any]:
         "country_code": party.country_code,
         "address_lines": lines,
         "tax_ids": [{"scheme": t.scheme, "value": t.value} for t in taxes],
+        #: for the GST place of supply (gst_invoice): the billing address state and country
+        "state": addr.region if addr is not None else None,
+        "address_country_code": addr.country_code if addr is not None else None,
     }
 
 

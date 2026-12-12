@@ -116,6 +116,8 @@ def render(uow: UnitOfWork, d: InvoiceDetail) -> bytes:
     ]
     if not credit:
         meta.append(("Due", format_date(d.due_date) if d.due_date else ("Not set" if issued else f"{d.payment_due_days or 0} days after issue")))
+    if d.gst is not None:
+        meta.append(("Place of supply", _place_of_supply(d)))
     for r in d.related:
         if r.kind in ("sales_order", "invoice"):
             meta.append(("Order" if r.kind == "sales_order" else "Against invoice", r.number))
@@ -138,14 +140,23 @@ def render(uow: UnitOfWork, d: InvoiceDetail) -> bytes:
     story.append(line_table(COLUMNS, rows, WIDTHS, numeric_cols=(0, 3, 4, 5)))
     totals = [("Subtotal", format_money(d.subtotal.amount, d.currency))]
     if d.tax is not None and d.tax_profile is not None:
-        label = f"Tax {format(d.tax_profile.rate_percent.normalize(), 'f')}% ({d.tax_profile.code})"
-        if d.tax_profile.status.value != "verified":
-            label += " — unverified draft figure"
-        totals.append((label, format_money(d.tax.amount, d.currency)))
+        rate = d.tax_profile.rate_percent
+        suffix = f" ({d.tax_profile.code})" + ("" if d.tax_profile.status.value == "verified" else " — unverified draft figure")
+        g = d.gst
+        if g is not None and g.treatment == "intra_state" and g.cgst is not None and g.sgst is not None:
+            half = format((rate / 2).normalize(), "f")
+            totals.append((f"CGST {half}%{suffix}", format_money(g.cgst.amount, d.currency)))
+            totals.append((f"SGST {half}%{suffix}", format_money(g.sgst.amount, d.currency)))
+        elif g is not None and g.igst is not None:
+            totals.append((f"IGST {format(rate.normalize(), 'f')}%{suffix}", format_money(g.igst.amount, d.currency)))
+        else:
+            totals.append((f"Tax {format(rate.normalize(), 'f')}%{suffix}", format_money(d.tax.amount, d.currency)))
     else:
         totals.append(("Tax", "Not calculated — no tax profile"))
     totals.append(("Credit total" if credit else "Total", format_money(d.total.amount, d.currency)))
     story.append(totals_block(totals))
+    if d.gst is not None and d.gst.flags:
+        story.append(para(_flags_text(d.gst.flags), "small"))
     if not credit:
         story += section_heading("Payment", min_space_below=12)
         story += [para(x, "small") for x in _bank_lines(uow, d.currency)]
@@ -159,6 +170,27 @@ def render(uow: UnitOfWork, d: InvoiceDetail) -> bytes:
         reference=d.document_number or d.draft_ref,
         subject=f"{title} {d.document_number or d.draft_ref}" + ("" if issued else f" ({c.DRAFT_LABEL})"),
     )
+
+
+def _place_of_supply(d: InvoiceDetail) -> str:
+    g = d.gst
+    assert g is not None
+    if g.treatment == "export":
+        return "Outside India (export)"
+    if g.place_of_supply:
+        return f"{g.place_of_supply} ({g.place_of_supply_code})"
+    return "State not recorded"
+
+
+FLAG_TEXT = {
+    "customer_state_missing": "the customer's state is not recorded",
+    "company_state_missing": "the company's state is not recorded",
+}
+
+
+def _flags_text(flags: list[str]) -> str:
+    reasons = " and ".join(FLAG_TEXT.get(f, f.replace("_", " ")) for f in flags)
+    return f"GST treatment assumed because {reasons}; check the place of supply."
 
 
 def list_csv(rows: Sequence[InvoiceSummary]) -> bytes:
