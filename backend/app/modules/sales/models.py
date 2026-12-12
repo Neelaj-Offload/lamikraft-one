@@ -650,6 +650,8 @@ class Sample(TenantEntity, VersionMixin, BranchMixin, Base):
     unit_code: Mapped[str] = mapped_column(String(20), nullable=False)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="requested")
     requested_on: Mapped[date] = mapped_column(Date, nullable=False)
+    #: when the team started making the sample (status ``in_making``)
+    making_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     dispatched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     dispatch_reference: Mapped[str | None] = mapped_column(String(120), nullable=True)
     #: the delivery challan that carried the sample (challans module; no FK across lanes yet)
@@ -674,7 +676,9 @@ class Sample(TenantEntity, VersionMixin, BranchMixin, Base):
         Index("ix_sales_sample_custom_product", "company_id", "custom_product_id"),
         CheckConstraint("sample_number ~ '^SMP-[0-9]{4}-[0-9]{4,}$'", name="sample_number_format"),
         CheckConstraint("quantity > 0", name="quantity_positive"),
-        CheckConstraint("(status IN ('requested', 'cancelled')) OR dispatched_at IS NOT NULL", name="dispatched_recorded"),
+        CheckConstraint(
+            "(status IN ('requested', 'in_making', 'cancelled')) OR dispatched_at IS NOT NULL", name="dispatched_recorded"
+        ),
         CheckConstraint(
             "(status NOT IN ('delivered', 'feedback_received')) OR delivered_at IS NOT NULL", name="delivered_recorded"
         ),

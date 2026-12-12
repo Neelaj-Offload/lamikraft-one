@@ -36,6 +36,8 @@ OPEN_LEAD_STAGES = ("new", "contacted", "qualified", "negotiating")
 INTERESTS = ("lamikraft", "table_top", "standard_decorative", "standard_compact")
 PRIORITIES = ("A", "B", "C")
 TEMPERATURES = ("hot", "warm", "cold")
+#: domestic (India) or export business; NULL = not set (spec 2026-12-12-december-scope-design.md, L1)
+MARKETS = ("domestic", "export")
 ACTIVITY_KINDS = ("call", "email", "whatsapp", "meeting", "visit", "note")
 #: built-in lead sources every company has (provisioned on first use; never deleted, only deactivated)
 SYSTEM_LEAD_SOURCES = (
@@ -101,6 +103,8 @@ class Party(TenantEntity, VersionMixin, ArchivableMixin, BranchMixin, Base):
     next_follow_up_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     #: when the stage last changed (won this month, time in stage)
     stage_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: ``domestic`` or ``export`` (NULL = not set); filters the leads and customers lists
+    market: Mapped[str | None] = mapped_column(String(10), nullable=True)
 
     __table_args__ = (
         Index("uq_parties_party_number", "company_id", "party_number", unique=True),
@@ -149,6 +153,8 @@ class Party(TenantEntity, VersionMixin, ArchivableMixin, BranchMixin, Base):
             name="interests_values",
         ),
         CheckConstraint("requirement IS NULL OR char_length(requirement) <= 2000", name="requirement_length"),
+        Index("ix_parties_party_market", "company_id", "market"),
+        CheckConstraint("market IS NULL OR market IN ('domestic', 'export')", name="market_values"),
     )
 
 
@@ -268,6 +274,6 @@ Index(
 )
 
 __all__ = [
-    "ACTIVITY_KINDS", "INTERESTS", "LEAD_STAGES", "OPEN_LEAD_STAGES", "PRIORITIES", "ROLE_VALUES", "SYSTEM_LEAD_SOURCES",
+    "ACTIVITY_KINDS", "INTERESTS", "LEAD_STAGES", "MARKETS", "OPEN_LEAD_STAGES", "PRIORITIES", "ROLE_VALUES", "SYSTEM_LEAD_SOURCES",
     "TEMPERATURES", "LeadSourceRecord", "Party", "PartyActivity", "PartyAddress", "PartyContact", "PartyTaxIdentifier",
 ]
