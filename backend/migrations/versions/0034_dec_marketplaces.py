@@ -1,7 +1,7 @@
 """December scope L2: marketplace low-stock rules, online stock and settlement reports
 
 Revision ID: 0034
-Revises: 0032
+Revises: 0033
 Create Date: 2026-12-12 00:00:00+00:00
 
 - ``marketplaces_channel.flag_below`` (default 10) and ``pause_below`` (default 5); ``marketplaces_listing.stock_state``
@@ -25,7 +25,7 @@ from alembic import op
 from migrations import helpers
 
 revision: str = "0034"
-down_revision: str | Sequence[str] | None = "0032"
+down_revision: str | Sequence[str] | None = "0033"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

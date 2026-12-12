@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.core.http.authz_decl import requires
 from app.core.http.deps import Actor, IdempotencyKeyHeader
 from app.core.http.pagination import MAX_LIMIT, Page
-from app.modules.parties import activities, customer_types, lead_sources, leads, service
+from app.modules.parties import activities, customer_types, follow_up, lead_sources, leads, service
 from app.modules.parties.schemas import (
     ActivityCreate,
     ActivityRead,
@@ -19,6 +19,8 @@ from app.modules.parties.schemas import (
     CustomerTypeCreate,
     CustomerTypeRead,
     CustomerTypeUpdate,
+    FollowUpDraft,
+    FollowUpDraftRequest,
     Interest,
     LeadSourceCreate,
     LeadSourceRead,
@@ -26,6 +28,7 @@ from app.modules.parties.schemas import (
     LeadStage,
     LeadStageChange,
     LeadSummary,
+    Market,
     PartyActivityPage,
     PartyCreate,
     PartyDetail,
@@ -56,6 +59,7 @@ def _filters(
     interest: Interest | None = None,
     priority: Priority | None = None,
     temperature: Temperature | None = None,
+    market: Market | None = None,
     follow_up: Annotated[Literal["overdue", "today", "week"] | None, Query()] = None,
     sort: Annotated[Literal["name", "follow_up", "recent"], Query()] = "name",
 ) -> PartyFilters:
@@ -72,6 +76,7 @@ def _filters(
         interest=interest,
         priority=priority,
         temperature=temperature,
+        market=market,
         follow_up=follow_up,
         sort=sort,
     )
@@ -195,6 +200,16 @@ def log_activity(actor: Actor, party_id: uuid.UUID, body: ActivityCreate) -> Act
     """Log a call, email, WhatsApp, meeting, visit or note; ``next_follow_up_on`` sets the owner's next task."""
     with UnitOfWork(actor) as uow:
         return activities.log_activity(uow, party_id, body)
+
+
+@router.post(
+    "/parties/{party_id}/follow-up-draft", openapi_extra=requires("parties.party.read", "parties.activity.create")
+)
+def draft_follow_up(actor: Actor, party_id: uuid.UUID, body: FollowUpDraftRequest | None = None) -> FollowUpDraft:
+    """Draft a follow-up message (subject, body, suggested channel) from the lead's stage, requirement, interests,
+    last activities and next follow-up. Nothing is sent or stored; ``provider`` says who wrote it (``demo`` is the
+    labelled Demo template). Live mode without a key is 409 ``not_configured``."""
+    return follow_up.draft_follow_up(actor, party_id, body or FollowUpDraftRequest())
 
 
 @router.get("/lead-sources", openapi_extra=requires("parties.party.read"))

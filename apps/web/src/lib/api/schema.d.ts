@@ -5822,6 +5822,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/parties/parties/{party_id}/follow-up-draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Draft Follow Up
+         * @description Draft a follow-up message (subject, body, suggested channel) from the lead's stage, requirement, interests,
+         *     last activities and next follow-up. Nothing is sent or stored; ``provider`` says who wrote it (``demo`` is the
+         *     labelled Demo template). Live mode without a key is 409 ``not_configured``.
+         */
+        post: operations["parties_draft_follow_up"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/parties/parties/{party_id}/lead-stage": {
         parameters: {
             query?: never;
@@ -8322,6 +8344,27 @@ export interface paths {
          * @description Record a sample request; ``SMP-YYYY-NNNN`` is allocated atomically (yearly reset).
          */
         post: operations["sales_create_sample"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/samples/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Sample Overview
+         * @description Open sample orders, samples being made, samples made and sent, SAMPLE stock per product (with stock read
+         *     access) and the customers who received samples, within the caller's sample scope.
+         */
+        get: operations["sales_get_sample_overview"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -14976,6 +15019,52 @@ export interface components {
             id: string;
         };
         /**
+         * FollowUpDraft
+         * @description A follow-up message drafted from the lead's stage, requirement, interests, last activities and next follow-up.
+         *     Nothing is sent: the person copies it, or saves it as a logged activity. ``provider`` ``demo`` is the
+         *     deterministic Demo template (``label`` "Demo"); ``anthropic`` is Claude; ``template`` is the standard wording used
+         *     when the live provider could not answer (``label`` "Standard wording").
+         */
+        FollowUpDraft: {
+            /** Based On */
+            based_on?: string[];
+            /** Body */
+            body: string;
+            /**
+             * Channel
+             * @enum {string}
+             */
+            channel: "email" | "whatsapp" | "call";
+            /** Fallback Reason */
+            fallback_reason?: string | null;
+            /** Is Demo */
+            is_demo: boolean;
+            /** Label */
+            label: string;
+            /** Model */
+            model?: string | null;
+            /**
+             * Party Id
+             * Format: uuid
+             */
+            party_id: string;
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "demo" | "anthropic" | "template";
+            /** Subject */
+            subject: string;
+        };
+        /**
+         * FollowUpDraftRequest
+         * @description Optional preferences; an empty body drafts on the channel the lead's history suggests.
+         */
+        FollowUpDraftRequest: {
+            /** Channel */
+            channel?: ("email" | "whatsapp" | "call") | null;
+        };
+        /**
          * FulfilmentMode
          * @enum {string}
          */
@@ -17051,7 +17140,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "custom_product_created" | "spec_revision_recorded" | "quote_issued" | "sample_requested" | "challan_issued" | "sample_dispatched" | "sample_delivered" | "feedback_recorded" | "sample_closed" | "product_promoted";
+            kind: "custom_product_created" | "spec_revision_recorded" | "quote_issued" | "sample_requested" | "sample_making_started" | "challan_issued" | "sample_dispatched" | "sample_delivered" | "feedback_recorded" | "sample_closed" | "product_promoted";
             /** Label */
             label: string;
             /**
@@ -17522,6 +17611,12 @@ export interface components {
              */
             reply_ref_type: string;
         };
+        /**
+         * Market
+         * @description Domestic (India) or export business (spec 2026-12-12-december-scope-design.md, L1); unset is NULL.
+         * @enum {string}
+         */
+        Market: "domestic" | "export";
         /** MasterCommand */
         MasterCommand: {
             /** Expected Version */
@@ -19878,6 +19973,7 @@ export interface components {
             lead_source?: string | null;
             /** Legal Name */
             legal_name: string;
+            market?: components["schemas"]["Market"] | null;
             /** Owner User Id */
             owner_user_id?: string | null;
             priority?: components["schemas"]["Priority"] | null;
@@ -19937,6 +20033,7 @@ export interface components {
             legal_name: string;
             /** Lost Reason */
             lost_reason?: string | null;
+            market?: components["schemas"]["Market"] | null;
             /** Next Follow Up On */
             next_follow_up_on?: string | null;
             owner: components["schemas"]["app__modules__parties__schemas__UserRef"];
@@ -20067,6 +20164,7 @@ export interface components {
             lead_stage?: components["schemas"]["LeadStage"] | null;
             /** Legal Name */
             legal_name: string;
+            market?: components["schemas"]["Market"] | null;
             /** Next Follow Up On */
             next_follow_up_on?: string | null;
             owner: components["schemas"]["app__modules__parties__schemas__UserRef"];
@@ -20117,6 +20215,7 @@ export interface components {
             lead_source?: string | null;
             /** Legal Name */
             legal_name?: string | null;
+            market?: components["schemas"]["Market"] | null;
             priority?: components["schemas"]["Priority"] | null;
             /** Requirement */
             requirement?: string | null;
@@ -25474,6 +25573,17 @@ export interface components {
             unit_code: "pcs" | "nos" | "sheets" | "kg" | "g" | "m" | "mm" | "cm" | "sqm" | "sqft" | "box" | "set" | "roll" | "bundle" | "carton";
         };
         /**
+         * SampleCustomerRow
+         * @description A customer who received samples (dispatched or later), with how many.
+         */
+        SampleCustomerRow: {
+            /** Last Sent At */
+            last_sent_at: string | null;
+            party: components["schemas"]["PartyRef"];
+            /** Samples */
+            samples: number;
+        };
+        /**
          * SampleLineage
          * @description Where a sample comes from and where it went: custom product (and spec revision), quote, delivery challan, the
          *     catalogue product (direct or promoted), other samples of the same custom product, and a dated timeline.
@@ -25498,6 +25608,68 @@ export interface components {
             status: components["schemas"]["SampleStatus"];
             /** Timeline */
             timeline: components["schemas"]["LineageEvent"][];
+        };
+        /**
+         * SampleOverview
+         * @description The samples desk (spec 2026-12-12-december-scope-design.md, L1): open orders (requested), in making, made and
+         *     sent (dispatched, delivered, feedback received, closed), SAMPLE stock per product and the customers who received
+         *     samples. Counts and rows respect the caller's sample read scope; ``stock`` is null without stock read access.
+         */
+        SampleOverview: {
+            /** Customer Count */
+            customer_count: number;
+            /** Customers */
+            customers: components["schemas"]["SampleCustomerRow"][];
+            in_making: components["schemas"]["SampleOverviewBlock"];
+            open_orders: components["schemas"]["SampleOverviewBlock"];
+            sent: components["schemas"]["SampleOverviewBlock"];
+            /** Stock */
+            stock: components["schemas"]["SampleStockRow"][] | null;
+        };
+        /**
+         * SampleOverviewBlock
+         * @description A count and the newest rows (at most ``limit``) of one block.
+         */
+        SampleOverviewBlock: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["SampleOverviewRow"][];
+        };
+        /**
+         * SampleOverviewRow
+         * @description One sample in an overview block.
+         */
+        SampleOverviewRow: {
+            /** Description */
+            description: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            party: components["schemas"]["PartyRef"];
+            /** Path */
+            path: string;
+            /** Product Id */
+            product_id: string | null;
+            /**
+             * Quantity
+             * @example 5760.00
+             */
+            quantity: string;
+            /**
+             * Requested On
+             * Format: date
+             */
+            requested_on: string;
+            /** Sample Number */
+            sample_number: string;
+            /** Since */
+            since: string | null;
+            status: components["schemas"]["SampleStatus"];
+            /** Unit Code */
+            unit_code: string;
         };
         /** SampleRead */
         SampleRead: {
@@ -25543,6 +25715,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Making Started At */
+            making_started_at?: string | null;
             /** Notes */
             notes: string | null;
             owner: components["schemas"]["app__modules__sales__schemas__UserRef"];
@@ -25584,18 +25758,40 @@ export interface components {
          * SampleStatus
          * @enum {string}
          */
-        SampleStatus: "requested" | "dispatched" | "delivered" | "feedback_received" | "closed" | "cancelled";
+        SampleStatus: "requested" | "in_making" | "dispatched" | "delivered" | "feedback_received" | "closed" | "cancelled";
+        /**
+         * SampleStockRow
+         * @description SAMPLE-category stock on hand of one product (all warehouses together).
+         */
+        SampleStockRow: {
+            /**
+             * On Hand
+             * @example 5760.00
+             */
+            on_hand: string;
+            /**
+             * Product Id
+             * Format: uuid
+             */
+            product_id: string;
+            /** Product Key */
+            product_key: string;
+            /** Product Name */
+            product_name: string;
+            /** Uom Code */
+            uom_code: string;
+        };
         /**
          * SampleTransition
-         * @description ``dispatch`` (dispatch_reference or challan_id), ``deliver`` (evidence), ``record_feedback`` (outcome + text),
-         *     ``close`` and ``cancel`` (reason).
+         * @description ``start_making`` (requested -> in making), ``dispatch`` (dispatch_reference or challan_id), ``deliver``
+         *     (evidence), ``record_feedback`` (outcome + text), ``close`` and ``cancel`` (reason).
          */
         SampleTransition: {
             /**
              * Action
              * @enum {string}
              */
-            action: "dispatch" | "deliver" | "record_feedback" | "close" | "cancel";
+            action: "start_making" | "dispatch" | "deliver" | "record_feedback" | "close" | "cancel";
             /** Challan Id */
             challan_id?: string | null;
             /** Dispatch Reference */
@@ -40618,6 +40814,7 @@ export interface operations {
                 interest?: components["schemas"]["Interest"] | null;
                 priority?: components["schemas"]["Priority"] | null;
                 temperature?: components["schemas"]["Temperature"] | null;
+                market?: components["schemas"]["Market"] | null;
                 follow_up?: ("overdue" | "today" | "week") | null;
                 sort?: "name" | "follow_up" | "recent";
             };
@@ -40892,6 +41089,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PartyDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    parties_draft_follow_up: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                party_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["FollowUpDraftRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FollowUpDraft"];
                 };
             };
             /** @description Validation Error */
@@ -46537,6 +46769,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sales_get_sample_overview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SampleOverview"];
                 };
             };
         };

@@ -65,7 +65,7 @@ def link_challan(uow: UnitOfWork, sample_id: uuid.UUID, data: SampleChallanLink)
 
     sample = uow.repo(Sample).get(sample_id, "update", for_update=True)
     uow.expect_version(sample, data.expected_version)
-    if sample.status != SampleStatus.REQUESTED.value:
+    if sample.status not in (SampleStatus.REQUESTED.value, SampleStatus.IN_MAKING.value):
         raise Conflict(f"{sample.sample_number} is {sample.status}; the challan is fixed once the sample is dispatched",
                        code="sample_not_requested", current_status=sample.status)
     if data.challan_id is None:
@@ -100,7 +100,7 @@ def dispatch_linked_samples(uow: UnitOfWork, challan_id: uuid.UUID) -> list[uuid
 
     ids = list(uow.session.scalars(select(Sample.id).where(
         Sample.company_id == uow.actor.company_id, Sample.challan_id == challan_id,
-        Sample.status == SampleStatus.REQUESTED.value).order_by(Sample.sample_number)))
+        Sample.status.in_((SampleStatus.REQUESTED.value, SampleStatus.IN_MAKING.value))).order_by(Sample.sample_number)))
     return [sid for sid in ids if dispatch_by_challan(uow, sid, challan_id)]
 
 
@@ -108,8 +108,8 @@ def dispatch_linked_samples(uow: UnitOfWork, challan_id: uuid.UUID) -> list[uuid
 # lineage
 # =====================================================================================================
 #: lifecycle order for events at the same instant
-_ORDER = ("custom_product_created", "spec_revision_recorded", "quote_issued", "sample_requested", "challan_issued",
-          "sample_dispatched", "sample_delivered", "feedback_recorded", "sample_closed", "product_promoted")
+_ORDER = ("custom_product_created", "spec_revision_recorded", "quote_issued", "sample_requested",
+          "sample_making_started", "challan_issued", "sample_dispatched", "sample_delivered", "feedback_recorded", "sample_closed", "product_promoted")
 
 
 def _hidden(kind: str) -> LineageNode:
@@ -192,6 +192,7 @@ def lineage(uow: UnitOfWork, sample_id: uuid.UUID) -> SampleLineage:
             event("product_promoted", f"{custom.custom_code} promoted to the catalogue", promoted_at, ref="product")
 
     event("sample_requested", f"{sample.sample_number} requested", sample.created_at, on=sample.requested_on, ref="sample")
+    event("sample_making_started", "Making started", sample.making_started_at, ref="sample")
     via = f" on {challan_node.label}" if challan_node is not None and challan_node.label else ""
     ref_text = f" ({sample.dispatch_reference})" if sample.dispatch_reference else ""
     event("sample_dispatched", f"Dispatched{via}{ref_text}", sample.dispatched_at, ref="sample")

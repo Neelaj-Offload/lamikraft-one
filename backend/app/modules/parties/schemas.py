@@ -115,6 +115,20 @@ class Temperature(StrEnum):
     COLD = "cold"
 
 
+class Market(StrEnum):
+    """Domestic (India) or export business (spec 2026-12-12-december-scope-design.md, L1); unset is NULL."""
+
+    DOMESTIC = "domestic"
+    EXPORT = "export"
+
+
+def market_for_country(country_code: str | None) -> Market | None:
+    """The market a country implies: India is domestic, any other country is export, no country is not set."""
+    if not country_code:
+        return None
+    return Market.DOMESTIC if country_code.strip().upper() == "IN" else Market.EXPORT
+
+
 class ActivityKind(StrEnum):
     CALL = "call"
     EMAIL = "email"
@@ -196,6 +210,8 @@ class PartyCreate(BaseModel):
     first_contact_on: date | None = None
     priority: Priority | None = None
     temperature: Temperature | None = None
+    #: domestic or export; left out means not set
+    market: Market | None = None
 
 
 class PartyUpdate(BaseModel):
@@ -223,6 +239,8 @@ class PartyUpdate(BaseModel):
     first_contact_on: date | None = None
     priority: Priority | None = None
     temperature: Temperature | None = None
+    #: ``null`` clears it (not set)
+    market: Market | None = None
 
 
 # ---- read models ----------------------------------------------------------------------------------
@@ -286,6 +304,7 @@ class PartySummary(BaseModel):
     priority: Priority | None = None
     temperature: Temperature | None = None
     next_follow_up_on: date | None = None
+    market: Market | None = None
 
 
 class PartyDetail(PartySummary):
@@ -319,6 +338,7 @@ class PartyFilters(BaseModel):
     interest: Interest | None = None
     priority: Priority | None = None
     temperature: Temperature | None = None
+    market: Market | None = None
     #: follow-ups due before today, today, or within the next seven days (company time zone)
     follow_up: Literal["overdue", "today", "week"] | None = None
     sort: Literal["name", "follow_up", "recent"] = "name"
@@ -485,3 +505,36 @@ class LeadSummary(BaseModel):
     by_stage: list[CountRow]
     by_source: list[CountRow]
     by_owner: list[CountRow]
+
+
+# ---- follow-up drafts (December scope L1) --------------------------------------------------------------------
+DraftChannel = Literal["email", "whatsapp", "call"]
+
+
+class FollowUpDraftRequest(BaseModel):
+    """Optional preferences; an empty body drafts on the channel the lead's history suggests."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    channel: DraftChannel | None = None
+
+
+class FollowUpDraft(BaseModel):
+    """A follow-up message drafted from the lead's stage, requirement, interests, last activities and next follow-up.
+    Nothing is sent: the person copies it, or saves it as a logged activity. ``provider`` ``demo`` is the
+    deterministic Demo template (``label`` "Demo"); ``anthropic`` is Claude; ``template`` is the standard wording used
+    when the live provider could not answer (``label`` "Standard wording")."""
+
+    party_id: uuid.UUID
+    subject: str
+    body: str
+    channel: DraftChannel
+    provider: Literal["demo", "anthropic", "template"]
+    label: str
+    is_demo: bool
+    model: str | None = None
+    #: what the draft was built from ("stage", "requirement", "interests", "last_activity", "next_follow_up", "contact")
+    based_on: list[str] = Field(default_factory=list)
+    #: why the standard wording stands in (``provider == "template"``)
+    fallback_reason: str | None = None
+

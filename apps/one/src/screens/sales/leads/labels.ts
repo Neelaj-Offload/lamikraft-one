@@ -1,4 +1,4 @@
-import type { ActivityKind, Interest, LeadStage, Priority, Temperature } from "~/data/leads";
+import type { ActivityKind, Interest, LeadStage, Market, Priority, Temperature } from "~/data/leads";
 
 export const LEAD_STAGES: readonly LeadStage[] = ["new", "contacted", "qualified", "negotiating", "won", "lost"];
 export const OPEN_LEAD_STAGES: readonly LeadStage[] = ["new", "contacted", "qualified", "negotiating"];
@@ -42,6 +42,17 @@ export const INTEREST_LABEL: Record<Interest, string> = {
 };
 
 export const PRIORITY_LABEL: Record<Priority, string> = { A: "Priority A", B: "Priority B", C: "Priority C" };
+
+export const MARKETS: readonly Market[] = ["domestic", "export"];
+export const MARKET_LABEL: Record<Market, string> = { domestic: "Domestic", export: "Export" };
+export const MARKET_HINT: Record<Market, string> = { domestic: "Customers in India", export: "Customers abroad" };
+
+/** The market a country implies: India is domestic, anywhere else export (the same rule the import uses). */
+export function marketForCountry(countryCode: string | null | undefined): Market | null {
+  const code = (countryCode ?? "").trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(code)) return null;
+  return code === "IN" ? "domestic" : "export";
+}
 
 export const TEMPERATURE_LABEL: Record<Temperature, string> = { hot: "Hot", warm: "Warm", cold: "Cold" };
 export const TEMPERATURE_TONE: Record<Temperature, "ember" | "amber" | "cobalt"> = { hot: "ember", warm: "amber", cold: "cobalt" };

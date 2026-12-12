@@ -1262,6 +1262,8 @@ class CustomProductSnapshot(BaseModel):
 
 class SampleStatus(StrEnum):
     REQUESTED = "requested"
+    #: being made (spec 2026-12-12-december-scope-design.md, L1): between requested and dispatched
+    IN_MAKING = "in_making"
     DISPATCHED = "dispatched"
     DELIVERED = "delivered"
     FEEDBACK_RECEIVED = "feedback_received"
@@ -1313,12 +1315,12 @@ class SampleUpdate(BaseModel):
 
 
 class SampleTransition(BaseModel):
-    """``dispatch`` (dispatch_reference or challan_id), ``deliver`` (evidence), ``record_feedback`` (outcome + text),
-    ``close`` and ``cancel`` (reason)."""
+    """``start_making`` (requested -> in making), ``dispatch`` (dispatch_reference or challan_id), ``deliver``
+    (evidence), ``record_feedback`` (outcome + text), ``close`` and ``cancel`` (reason)."""
 
     model_config = ConfigDict(extra="forbid")
 
-    action: Literal["dispatch", "deliver", "record_feedback", "close", "cancel"]
+    action: Literal["start_making", "dispatch", "deliver", "record_feedback", "close", "cancel"]
     expected_version: int
     dispatch_reference: Text120 | None = None
     challan_id: uuid.UUID | None = None
@@ -1346,6 +1348,7 @@ class SampleRead(BaseModel):
     unit_code: str
     status: SampleStatus
     requested_on: date
+    making_started_at: datetime | None = None
     dispatched_at: datetime | None
     dispatch_reference: str | None
     challan_id: uuid.UUID | None
@@ -1374,6 +1377,61 @@ class SampleFilters(BaseModel):
     party_id: uuid.UUID | None = None
     quote_id: uuid.UUID | None = None
     custom_product_id: uuid.UUID | None = None
+
+
+class SampleOverviewRow(BaseModel):
+    """One sample in an overview block."""
+
+    id: uuid.UUID
+    sample_number: str
+    description: str
+    party: PartyRef
+    product_id: uuid.UUID | None
+    quantity: DecimalStr
+    unit_code: str
+    status: SampleStatus
+    requested_on: date
+    #: when it entered its current block: requested_on, making_started_at or dispatched_at
+    since: datetime | None
+    path: str
+
+
+class SampleOverviewBlock(BaseModel):
+    """A count and the newest rows (at most ``limit``) of one block."""
+
+    count: int
+    items: list[SampleOverviewRow]
+
+
+class SampleStockRow(BaseModel):
+    """SAMPLE-category stock on hand of one product (all warehouses together)."""
+
+    product_id: uuid.UUID
+    product_key: str
+    product_name: str
+    on_hand: DecimalStr
+    uom_code: str
+
+
+class SampleCustomerRow(BaseModel):
+    """A customer who received samples (dispatched or later), with how many."""
+
+    party: PartyRef
+    samples: int
+    last_sent_at: datetime | None
+
+
+class SampleOverview(BaseModel):
+    """The samples desk (spec 2026-12-12-december-scope-design.md, L1): open orders (requested), in making, made and
+    sent (dispatched, delivered, feedback received, closed), SAMPLE stock per product and the customers who received
+    samples. Counts and rows respect the caller's sample read scope; ``stock`` is null without stock read access."""
+
+    open_orders: SampleOverviewBlock
+    in_making: SampleOverviewBlock
+    sent: SampleOverviewBlock
+    stock: list[SampleStockRow] | None
+    customers: list[SampleCustomerRow]
+    customer_count: int
 
 
 class SampleChallanLink(BaseModel):
@@ -1407,7 +1465,7 @@ class LineageEvent(BaseModel):
     at: datetime | None
     on: date
     kind: Literal["custom_product_created", "spec_revision_recorded", "quote_issued", "sample_requested",
-                  "challan_issued", "sample_dispatched", "sample_delivered", "feedback_recorded", "sample_closed",
+                  "sample_making_started", "challan_issued", "sample_dispatched", "sample_delivered", "feedback_recorded", "sample_closed",
                   "product_promoted"]
     label: str
     ref_kind: LineageKind | None = None

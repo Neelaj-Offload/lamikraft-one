@@ -1,7 +1,8 @@
 """Samples sent to customers (``SMP-YYYY-NNNN``) with lineage to quotes, custom products and spec revisions.
 
-Lifecycle: ``requested -> dispatched -> delivered -> feedback_received -> closed``; ``cancel`` before dispatch, ``close``
-from any later state. A dispatch records a courier reference or the delivery challan that carried the sample (the
+Lifecycle: ``requested -> [in_making ->] dispatched -> delivered -> feedback_received -> closed``; ``start_making``
+marks a requested sample as being made (December scope L1; dispatching straight from ``requested`` stays valid);
+``cancel`` before dispatch, ``close`` from any later state. A dispatch records a courier reference or the delivery challan that carried the sample (the
 ``challans.challan.issued`` subscription ``sales.sample_dispatch`` dispatches a sample automatically when its challan is
 issued). Feedback on a custom-product sample is copied onto the linked spec revision so the sample history and the
 specification history stay together (LP-08.5).
@@ -42,9 +43,14 @@ from app.modules.sales.schemas import (
     DeliveryEvidence,
     FeedbackOutcome,
     SampleCreate,
+    SampleCustomerRow,
     SampleFilters,
+    SampleOverview,
+    SampleOverviewBlock,
+    SampleOverviewRow,
     SampleRead,
     SampleStatus,
+    SampleStockRow,
     SampleTransition,
     SampleUpdate,
     TransitionRead,
@@ -54,13 +60,18 @@ from app.platform.uow import UnitOfWork
 
 READ = "sales.sample.read"
 SS = SampleStatus
+#: not dispatched yet: the quantity and the carrying challan can still change, a challan issue dispatches it
+NOT_DISPATCHED = frozenset({SS.REQUESTED.value, SS.IN_MAKING.value})
+#: made and sent: the overview's "made and sent" block
+SENT_STATUSES = (SS.DISPATCHED.value, SS.DELIVERED.value, SS.FEEDBACK_RECEIVED.value, SS.CLOSED.value)
 #: action -> (from statuses, to status, required fields)
 SAMPLE_TRANSITIONS: dict[str, tuple[frozenset[str], str]] = {
-    "dispatch": (frozenset({SS.REQUESTED.value}), SS.DISPATCHED.value),
+    "dispatch": (NOT_DISPATCHED, SS.DISPATCHED.value),
+    "start_making": (frozenset({SS.REQUESTED.value}), SS.IN_MAKING.value),
     "deliver": (frozenset({SS.DISPATCHED.value}), SS.DELIVERED.value),
     "record_feedback": (frozenset({SS.DELIVERED.value, SS.FEEDBACK_RECEIVED.value}), SS.FEEDBACK_RECEIVED.value),
     "close": (frozenset({SS.DISPATCHED.value, SS.DELIVERED.value, SS.FEEDBACK_RECEIVED.value}), SS.CLOSED.value),
-    "cancel": (frozenset({SS.REQUESTED.value}), SS.CANCELLED.value),
+    "cancel": (NOT_DISPATCHED, SS.CANCELLED.value),
 }
 
 
@@ -153,7 +164,7 @@ def update_sample(uow: UnitOfWork, sample_id: uuid.UUID, data: SampleUpdate) -> 
     for name in sorted(sent):
         value = getattr(data, name)
         if name == "quantity" and value is not None:
-            if sample.status != SS.REQUESTED.value:
+            if sample.status not in NOT_DISPATCHED:
                 raise ValidationFailed("The quantity is fixed once the sample is dispatched",
                                        errors=[{"loc": ["body", "quantity"], "msg": "dispatched", "code": "sample_dispatched"}])
             value = quantize_quantity(value)
@@ -217,7 +228,10 @@ def transition_sample(uow: UnitOfWork, sample_id: uuid.UUID, data: SampleTransit
     now = uow.now()
     at = _noon(uow, data.occurred_on) if data.occurred_on is not None else now
     event: tuple[str, Any] | None = None
-    if data.action == "dispatch":
+    if data.action == "start_making":
+        sample.making_started_at = now
+        event = (ev.SAMPLE_MAKING_STARTED, ev.SamplePayload(sample_id=sample.id, origin=origin))
+    elif data.action == "dispatch":
         sample.dispatched_at = at
         sample.dispatch_reference = data.dispatch_reference
         sample.challan_id = data.challan_id
@@ -252,10 +266,10 @@ def transition_sample(uow: UnitOfWork, sample_id: uuid.UUID, data: SampleTransit
 
 
 def dispatch_by_challan(uow: UnitOfWork, sample_id: uuid.UUID, challan_id: uuid.UUID, *, at: Any = None) -> bool:
-    """``sales.sample_dispatch``: a challan carrying the sample was issued (idempotent; only from ``requested``).
+    """``sales.sample_dispatch``: a challan carrying the sample was issued (idempotent; only before dispatch).
     ``at`` is the dispatch time (the challan's issue time when an issued challan is linked later; now otherwise)."""
     sample = uow.session.scalars(select(Sample).where(Sample.id == sample_id, Sample.company_id == uow.actor.company_id).with_for_update()).first()
-    if sample is None or sample.status != SS.REQUESTED.value:
+    if sample is None or sample.status not in NOT_DISPATCHED:
         return False
     sample.status = SS.DISPATCHED.value
     sample.dispatched_at = at or uow.now()
@@ -291,7 +305,7 @@ def _link_capability(uow: UnitOfWork, sample: Sample, update: dict[str, Any]) ->
     """Linking a delivery challan: ``update`` on the sample, still requested, and challan read access."""
     if not update.get("allowed"):
         return {"allowed": False, "reason_code": update.get("reason_code") or "permission_denied"}
-    if sample.status != SS.REQUESTED.value:
+    if sample.status not in NOT_DISPATCHED:
         return {"allowed": False, "reason_code": "sample_not_requested"}
     if not uow.actor.can("challans.challan.read"):
         return {"allowed": False, "reason_code": "permission_denied"}
@@ -321,7 +335,8 @@ def _reads(uow: UnitOfWork, rows: Sequence[Sample]) -> list[SampleRead]:
             quote_id=r.quote_id, quote_number=visible_quotes.get(r.quote_id) if r.quote_id else None,
             custom_product_id=r.custom_product_id, custom_code=codes.get(r.custom_product_id) if r.custom_product_id else None,
             spec_revision_id=r.spec_revision_id, product_id=r.product_id, description=r.description, quantity=r.quantity,
-            unit_code=r.unit_code, status=SampleStatus(r.status), requested_on=r.requested_on, dispatched_at=r.dispatched_at,
+            unit_code=r.unit_code, status=SampleStatus(r.status), requested_on=r.requested_on,
+            making_started_at=r.making_started_at, dispatched_at=r.dispatched_at,
             dispatch_reference=r.dispatch_reference, challan_id=r.challan_id, delivered_at=r.delivered_at,
             delivery_evidence_kind=DeliveryEvidence(r.delivery_evidence_kind) if r.delivery_evidence_kind else None,
             feedback=r.feedback, feedback_outcome=FeedbackOutcome(r.feedback_outcome) if r.feedback_outcome else None,
@@ -348,6 +363,61 @@ def sample_status_counts(uow: UnitOfWork, filters: SampleFilters) -> dict[str, i
     for status, n in uow.session.execute(stmt).all():
         counts[status] = int(n)
     return counts
+
+
+OVERVIEW_ROWS = 8
+OVERVIEW_CUSTOMERS = 50
+
+
+def _block(uow: UnitOfWork, statuses: Sequence[str], since: Any, order: Any) -> SampleOverviewBlock:
+    repo = uow.repo(Sample)
+    count = uow.session.scalar(
+        repo.select().where(Sample.status.in_(statuses)).with_only_columns(func.count(Sample.id)).order_by(None)
+    ) or 0
+    rows = list(uow.session.scalars(
+        repo.select().where(Sample.status.in_(statuses)).order_by(order, Sample.id.desc()).limit(OVERVIEW_ROWS)
+    ))
+    refs = party_refs(uow, [r.party_id for r in rows], {})
+    return SampleOverviewBlock(count=int(count), items=[
+        SampleOverviewRow(
+            id=r.id, sample_number=r.sample_number, description=r.description, party=refs[r.party_id],
+            product_id=r.product_id, quantity=r.quantity, unit_code=r.unit_code, status=SampleStatus(r.status),
+            requested_on=r.requested_on, since=since(r), path=sample_path(r.id),
+        )
+        for r in rows
+    ])
+
+
+@query(READ)
+def sample_overview(uow: UnitOfWork) -> SampleOverview:
+    """Open orders, in making, made and sent, SAMPLE stock per product and the customers who received samples, all
+    within the caller's sample scope (stock needs ``inventory.stock.read``; without it ``stock`` is null)."""
+    open_orders = _block(uow, [SS.REQUESTED.value], lambda r: _noon(uow, r.requested_on),
+                         Sample.requested_on.asc())
+    in_making = _block(uow, [SS.IN_MAKING.value], lambda r: r.making_started_at, Sample.making_started_at.asc().nulls_last())
+    sent = _block(uow, SENT_STATUSES, lambda r: r.dispatched_at, Sample.dispatched_at.desc().nulls_last())
+    visible = uow.repo(Sample).select().where(Sample.status.in_(SENT_STATUSES)).subquery()
+    n = func.count(visible.c.id)
+    last = func.max(visible.c.dispatched_at)
+    customer_rows = uow.session.execute(
+        select(visible.c.party_id, n, last).group_by(visible.c.party_id)
+        .order_by(n.desc(), last.desc().nulls_last(), visible.c.party_id).limit(OVERVIEW_CUSTOMERS)
+    ).all()
+    customer_count = uow.session.scalar(select(func.count(func.distinct(visible.c.party_id)))) or 0
+    refs = party_refs(uow, [r[0] for r in customer_rows], {})
+    stock: list[SampleStockRow] | None = None
+    if uow.actor.can("inventory.stock.read"):
+        from app.modules.inventory import service as inventory
+
+        stock = [
+            SampleStockRow(product_id=pid, product_key=key, product_name=name, on_hand=qty, uom_code=uom)
+            for pid, key, name, qty, uom in inventory.sample_stock_by_product(uow)
+        ]
+    return SampleOverview(
+        open_orders=open_orders, in_making=in_making, sent=sent, stock=stock,
+        customers=[SampleCustomerRow(party=refs[r[0]], samples=int(r[1]), last_sent_at=r[2]) for r in customer_rows],
+        customer_count=int(customer_count),
+    )
 
 
 @query(READ)

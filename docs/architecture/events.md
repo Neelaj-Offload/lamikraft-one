@@ -116,10 +116,10 @@ slice in which the consumer arrives when later than the emitter).
 
 | Event | v | Slice | Payload | Consumers |
 |---|---|---|---|---|
-| `catalogue.product.created` | 1 | 1 | product_id, product_key | collab.activity_projector (S2), catalogue.completeness_refresh (S2) |
-| `catalogue.product.updated` | 1 | 1 | product_id, product_key, changed_groups[] (master, specification, packaging, dimensions, taxonomy, stock_attributes), changed_fields[] | collab.activity_projector (S2), catalogue.completeness_refresh (S2), logistics.packing_list_staleness (S4, when `packaging` ∈ changed_groups) |
-| `catalogue.product.archived` / `.restored` | 1 | 2 | product_id, product_key | catalogue.completeness_refresh |
-| `catalogue.media.uploaded` / `.deleted` / `.restored` / `.primary_changed` | 1 | 2 | media_id, product_id, media_type | catalogue.completeness_refresh |
+| `catalogue.product.created` | 1 | 1 | product_id, product_key | collab.activity_projector (S2), catalogue.completeness_refresh (S2), tasks.rules (S7, sales.catalogue_changes) |
+| `catalogue.product.updated` | 1 | 1 | product_id, product_key, changed_groups[] (master, specification, packaging, dimensions, taxonomy, stock_attributes), changed_fields[] | collab.activity_projector (S2), catalogue.completeness_refresh (S2), logistics.packing_list_staleness (S4, when `packaging` ∈ changed_groups), tasks.rules (S7, sales.catalogue_changes: name, size, decor, design no, specification) |
+| `catalogue.product.archived` / `.restored` | 1 | 2 | product_id, product_key | catalogue.completeness_refresh; tasks.rules (S7, `.archived` only: sales.catalogue_changes) |
+| `catalogue.media.uploaded` / `.deleted` / `.restored` / `.primary_changed` | 1 | 2 | media_id, product_id, media_type | catalogue.completeness_refresh; tasks.rules (S7, not `.restored`: sales.catalogue_changes) |
 | `catalogue.media.ingest_failed` | 1 | 2 | media_id, product_id, error_code | tasks.rules (admin.data_completeness) |
 | `catalogue.category.created` / `.renamed` / `.updated` / `.deleted` | 1 | 2 | category_id, changed_fields[] | collab.activity_projector |
 | `catalogue.subcategory.created` / `.renamed` / `.updated` / `.deleted` | 1 | 2 | subcategory_id, category_id, changed_fields[] | collab.activity_projector |
@@ -195,6 +195,7 @@ slice in which the consumer arrives when later than the emitter).
 | `marketplaces.settlement.imported` | 1 | 7 | channel_id, settlement_id, parser, line_count, unmapped_count | — |
 | `sales.sample.delivered` | 1 | 2 | sample_id, evidence_kind | tasks.rules (sales.samples: PREPARE_FOLLOWUP recommendation) |
 | `sales.sample.feedback_recorded` / `.closed` | 1 | 2 | sample_id | tasks.rules |
+| `sales.sample.making_started` | 1 | 7 | sample_id | — (activity feed; December scope L1: requested → in making) |
 
 ### 3.7 tasks, briefings, agents
 
@@ -347,6 +348,7 @@ other event). Payloads carry ids, digests and counts only; never paths with pers
 | 4 | ops.shortages (live: one issue per short product × warehouse, causes — order lines, work-order materials — as evidence members), ops.picking, admin.stock_integrity (live), ops.production_dependencies (live: blocked work order with its shortage, overloaded day, incomplete rollup), ops.receipts, ops.qc, ops.dispatch_cutoffs, mgmt.decisions, mgmt.cross_team_blockers | §3.10 events; `inventory.pick_list.*`, `inventory.projection.mismatch_detected`, `production.capacity.overloaded`, `production.cost_rollup.computed` |
 | 5 | fin.invoice_suggestions, fin.invoice_approvals, fin.overdue_invoices, fin.unallocated_receipts, fin.accounting_sync, mgmt.margin_exceptions (mgmt.financial_visibility: not built) | §3.11 events |
 | 7 | sales.lead_follow_up (one open "Follow up with …" task per lead for its owner, due on the next follow-up date) | `parties.activity.logged`, `parties.lead.stage_changed`, `parties.party.archived` |
+| 7 | sales.catalogue_changes (December scope L1: one dismissible "Catalogue changed: …" item per sales user per product per day, coalesced; origins import, seed and migration notify nobody) | `catalogue.product.created`, `.updated` (name, size, decor, design no, specification), `.archived`, `catalogue.media.uploaded`, `.deleted`, `.primary_changed` |
 
 Rules treat events as triggers and re-read authoritative state; a stale `aggregate_version` is ignored; replays and
 out-of-order deliveries create no new briefing version (tests B-02, B-03).

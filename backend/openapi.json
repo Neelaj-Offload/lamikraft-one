@@ -18612,6 +18612,114 @@
         "title": "FinanceUserRef",
         "type": "object"
       },
+      "FollowUpDraft": {
+        "description": "A follow-up message drafted from the lead's stage, requirement, interests, last activities and next follow-up.\nNothing is sent: the person copies it, or saves it as a logged activity. ``provider`` ``demo`` is the\ndeterministic Demo template (``label`` \"Demo\"); ``anthropic`` is Claude; ``template`` is the standard wording used\nwhen the live provider could not answer (``label`` \"Standard wording\").",
+        "properties": {
+          "based_on": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Based On",
+            "type": "array"
+          },
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "channel": {
+            "enum": [
+              "email",
+              "whatsapp",
+              "call"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
+          "fallback_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback Reason"
+          },
+          "is_demo": {
+            "title": "Is Demo",
+            "type": "boolean"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "party_id": {
+            "format": "uuid",
+            "title": "Party Id",
+            "type": "string"
+          },
+          "provider": {
+            "enum": [
+              "demo",
+              "anthropic",
+              "template"
+            ],
+            "title": "Provider",
+            "type": "string"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          }
+        },
+        "required": [
+          "party_id",
+          "subject",
+          "body",
+          "channel",
+          "provider",
+          "label",
+          "is_demo"
+        ],
+        "title": "FollowUpDraft",
+        "type": "object"
+      },
+      "FollowUpDraftRequest": {
+        "additionalProperties": false,
+        "description": "Optional preferences; an empty body drafts on the channel the lead's history suggests.",
+        "properties": {
+          "channel": {
+            "anyOf": [
+              {
+                "enum": [
+                  "email",
+                  "whatsapp",
+                  "call"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel"
+          }
+        },
+        "title": "FollowUpDraftRequest",
+        "type": "object"
+      },
       "FulfilmentMode": {
         "enum": [
           "stock",
@@ -24775,6 +24883,7 @@
               "spec_revision_recorded",
               "quote_issued",
               "sample_requested",
+              "sample_making_started",
               "challan_issued",
               "sample_dispatched",
               "sample_delivered",
@@ -26284,6 +26393,15 @@
         ],
         "title": "MarkReplied",
         "type": "object"
+      },
+      "Market": {
+        "description": "Domestic (India) or export business (spec 2026-12-12-december-scope-design.md, L1); unset is NULL.",
+        "enum": [
+          "domestic",
+          "export"
+        ],
+        "title": "Market",
+        "type": "string"
       },
       "MasterCommand": {
         "properties": {
@@ -33375,6 +33493,16 @@
             "title": "Legal Name",
             "type": "string"
           },
+          "market": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Market"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "owner_user_id": {
             "anyOf": [
               {
@@ -33605,6 +33733,16 @@
               }
             ],
             "title": "Lost Reason"
+          },
+          "market": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Market"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "next_follow_up_on": {
             "anyOf": [
@@ -34011,6 +34149,16 @@
             "title": "Legal Name",
             "type": "string"
           },
+          "market": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Market"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "next_follow_up_on": {
             "anyOf": [
               {
@@ -34255,6 +34403,16 @@
               }
             ],
             "title": "Legal Name"
+          },
+          "market": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Market"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "priority": {
             "anyOf": [
@@ -51969,6 +52127,37 @@
         "title": "SampleCreate",
         "type": "object"
       },
+      "SampleCustomerRow": {
+        "description": "A customer who received samples (dispatched or later), with how many.",
+        "properties": {
+          "last_sent_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Sent At"
+          },
+          "party": {
+            "$ref": "#/components/schemas/PartyRef"
+          },
+          "samples": {
+            "title": "Samples",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "party",
+          "samples",
+          "last_sent_at"
+        ],
+        "title": "SampleCustomerRow",
+        "type": "object"
+      },
       "SampleLineage": {
         "description": "Where a sample comes from and where it went: custom product (and spec revision), quote, delivery challan, the\ncatalogue product (direct or promoted), other samples of the same custom product, and a dated timeline.",
         "properties": {
@@ -52075,6 +52264,161 @@
           "missing"
         ],
         "title": "SampleLineage",
+        "type": "object"
+      },
+      "SampleOverview": {
+        "description": "The samples desk (spec 2026-12-12-december-scope-design.md, L1): open orders (requested), in making, made and\nsent (dispatched, delivered, feedback received, closed), SAMPLE stock per product and the customers who received\nsamples. Counts and rows respect the caller's sample read scope; ``stock`` is null without stock read access.",
+        "properties": {
+          "customer_count": {
+            "title": "Customer Count",
+            "type": "integer"
+          },
+          "customers": {
+            "items": {
+              "$ref": "#/components/schemas/SampleCustomerRow"
+            },
+            "title": "Customers",
+            "type": "array"
+          },
+          "in_making": {
+            "$ref": "#/components/schemas/SampleOverviewBlock"
+          },
+          "open_orders": {
+            "$ref": "#/components/schemas/SampleOverviewBlock"
+          },
+          "sent": {
+            "$ref": "#/components/schemas/SampleOverviewBlock"
+          },
+          "stock": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SampleStockRow"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stock"
+          }
+        },
+        "required": [
+          "open_orders",
+          "in_making",
+          "sent",
+          "stock",
+          "customers",
+          "customer_count"
+        ],
+        "title": "SampleOverview",
+        "type": "object"
+      },
+      "SampleOverviewBlock": {
+        "description": "A count and the newest rows (at most ``limit``) of one block.",
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SampleOverviewRow"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "items"
+        ],
+        "title": "SampleOverviewBlock",
+        "type": "object"
+      },
+      "SampleOverviewRow": {
+        "description": "One sample in an overview block.",
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "party": {
+            "$ref": "#/components/schemas/PartyRef"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "product_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Id"
+          },
+          "quantity": {
+            "examples": [
+              "5760.00"
+            ],
+            "pattern": "^-?\\d{1,14}(\\.\\d{1,6})?$",
+            "title": "Quantity",
+            "type": "string"
+          },
+          "requested_on": {
+            "format": "date",
+            "title": "Requested On",
+            "type": "string"
+          },
+          "sample_number": {
+            "title": "Sample Number",
+            "type": "string"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SampleStatus"
+          },
+          "unit_code": {
+            "title": "Unit Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "sample_number",
+          "description",
+          "party",
+          "product_id",
+          "quantity",
+          "unit_code",
+          "status",
+          "requested_on",
+          "since",
+          "path"
+        ],
+        "title": "SampleOverviewRow",
         "type": "object"
       },
       "SampleRead": {
@@ -52255,6 +52599,18 @@
             "title": "Id",
             "type": "string"
           },
+          "making_started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Making Started At"
+          },
           "notes": {
             "anyOf": [
               {
@@ -52396,6 +52752,7 @@
       "SampleStatus": {
         "enum": [
           "requested",
+          "in_making",
           "dispatched",
           "delivered",
           "feedback_received",
@@ -52405,12 +52762,52 @@
         "title": "SampleStatus",
         "type": "string"
       },
+      "SampleStockRow": {
+        "description": "SAMPLE-category stock on hand of one product (all warehouses together).",
+        "properties": {
+          "on_hand": {
+            "examples": [
+              "5760.00"
+            ],
+            "pattern": "^-?\\d{1,14}(\\.\\d{1,6})?$",
+            "title": "On Hand",
+            "type": "string"
+          },
+          "product_id": {
+            "format": "uuid",
+            "title": "Product Id",
+            "type": "string"
+          },
+          "product_key": {
+            "title": "Product Key",
+            "type": "string"
+          },
+          "product_name": {
+            "title": "Product Name",
+            "type": "string"
+          },
+          "uom_code": {
+            "title": "Uom Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "product_id",
+          "product_key",
+          "product_name",
+          "on_hand",
+          "uom_code"
+        ],
+        "title": "SampleStockRow",
+        "type": "object"
+      },
       "SampleTransition": {
         "additionalProperties": false,
-        "description": "``dispatch`` (dispatch_reference or challan_id), ``deliver`` (evidence), ``record_feedback`` (outcome + text),\n``close`` and ``cancel`` (reason).",
+        "description": "``start_making`` (requested -> in making), ``dispatch`` (dispatch_reference or challan_id), ``deliver``\n(evidence), ``record_feedback`` (outcome + text), ``close`` and ``cancel`` (reason).",
         "properties": {
           "action": {
             "enum": [
+              "start_making",
               "dispatch",
               "deliver",
               "record_feedback",
@@ -86110,6 +86507,22 @@
           },
           {
             "in": "query",
+            "name": "market",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Market"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Market"
+            }
+          },
+          {
+            "in": "query",
             "name": "follow_up",
             "required": false,
             "schema": {
@@ -86638,6 +87051,74 @@
           "kind": "permission",
           "permissions": [
             "parties.party.archive"
+          ]
+        }
+      }
+    },
+    "/api/v1/parties/parties/{party_id}/follow-up-draft": {
+      "post": {
+        "description": "Draft a follow-up message (subject, body, suggested channel) from the lead's stage, requirement, interests,\nlast activities and next follow-up. Nothing is sent or stored; ``provider`` says who wrote it (``demo`` is the\nlabelled Demo template). Live mode without a key is 409 ``not_configured``.",
+        "operationId": "parties_draft_follow_up",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "party_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Party Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/FollowUpDraftRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FollowUpDraft"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Draft Follow Up",
+        "tags": [
+          "parties"
+        ],
+        "x-authz": {
+          "kind": "permission",
+          "permissions": [
+            "parties.party.read",
+            "parties.activity.create"
           ]
         }
       }
@@ -98637,6 +99118,34 @@
           "kind": "permission",
           "permissions": [
             "sales.sample.create"
+          ]
+        }
+      }
+    },
+    "/api/v1/sales/samples/overview": {
+      "get": {
+        "description": "Open sample orders, samples being made, samples made and sent, SAMPLE stock per product (with stock read\naccess) and the customers who received samples, within the caller's sample scope.",
+        "operationId": "sales_get_sample_overview",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SampleOverview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Sample Overview",
+        "tags": [
+          "sales"
+        ],
+        "x-authz": {
+          "kind": "permission",
+          "permissions": [
+            "sales.sample.read"
           ]
         }
       }

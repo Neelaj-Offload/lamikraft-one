@@ -36,6 +36,8 @@ import {
   LEAD_STAGE_LABEL,
   LEAD_STAGE_TONE,
   LEAD_STAGES,
+  MARKET_LABEL,
+  MARKETS,
   PRIORITIES,
   PRIORITY_LABEL,
   TEMPERATURE_LABEL,
@@ -118,7 +120,21 @@ function columns(today: string): Column<LeadRow>[] {
       },
     },
     { key: "contact", header: "Main contact", hideOnMobile: true, cell: (lead) => lead.primary_contact ?? <span className="text-ink-3">Not added</span> },
-    { key: "country", header: "Country", hideOnMobile: true, cell: (lead) => countryName(lead.country_code) ?? lead.country_code },
+    {
+      key: "country",
+      header: "Country",
+      hideOnMobile: true,
+      cell: (lead) => (
+        <span className="flex flex-wrap items-center gap-2">
+          <span>{countryName(lead.country_code) ?? lead.country_code}</span>
+          {lead.market ? (
+            <Badge outline size="sm">
+              {MARKET_LABEL[lead.market]}
+            </Badge>
+          ) : null}
+        </span>
+      ),
+    },
     { key: "owner", header: "Looked after by", hideOnMobile: true, cell: (lead) => lead.owner.display_name ?? "" },
   ];
 }
@@ -145,6 +161,7 @@ export function LeadList({ state }: { state: LeadListState }) {
             stage: state.stages.join(","),
             source: state.source ?? "",
             interest: state.interest ?? "",
+            market: state.market ?? "",
             follow_up: state.follow_up ?? "",
             mine: state.mine,
           },
@@ -255,7 +272,7 @@ export function LeadList({ state }: { state: LeadListState }) {
             }
           />
         </div>
-        <ChipGroup label="Stage and follow-up">
+        <ChipGroup label="Stage, follow-up and market">
           {LEAD_STAGES.filter((stage) => stage !== "won").map((stage) => (
             <ChipLink key={stage} href={href({ ...state, stages: toggleStage(stage), offset: 0 })} selected={state.stages.includes(stage)}>
               {LEAD_STAGE_LABEL[stage]}
@@ -273,6 +290,11 @@ export function LeadList({ state }: { state: LeadListState }) {
           <ChipLink href={href({ ...state, mine: !state.mine, offset: 0 })} selected={state.mine} icon="user">
             Mine
           </ChipLink>
+          {MARKETS.map((market) => (
+            <ChipLink key={market} href={href({ ...state, market: state.market === market ? null : market, offset: 0 })} selected={state.market === market} icon="globe">
+              {MARKET_LABEL[market]}
+            </ChipLink>
+          ))}
         </ChipGroup>
         {state.source || state.interest || state.priority || state.temperature ? (
           <ChipGroup label="Filters in use">

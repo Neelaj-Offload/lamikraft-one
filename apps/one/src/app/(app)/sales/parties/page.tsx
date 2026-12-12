@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import { partyListKey, partyListStateFrom } from "@/features/parties/list-state";
 import { CustomerList } from "~/screens/sales/customers/list";
+import { customerListKey, customerListStateFrom } from "~/screens/sales/customers/list-state";
 import { LeadList } from "~/screens/sales/leads/list";
 import { leadListKey, leadListStateFrom } from "~/screens/sales/leads/list-state";
 
@@ -13,6 +13,6 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
     const state = leadListStateFrom(search);
     return <LeadList key={leadListKey(state)} state={state} />;
   }
-  const state = partyListStateFrom(search);
-  return <CustomerList key={partyListKey(state)} state={state} />;
+  const state = customerListStateFrom(search);
+  return <CustomerList key={customerListKey(state)} state={state} />;
 }

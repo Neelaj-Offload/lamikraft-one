@@ -7,11 +7,15 @@
  * - POST  /api/v1/parties/parties/{id}/lead-stage      move stage (lost needs lost_reason; won is final)
  * - GET   /api/v1/parties/parties/{id}/activities      activity log, newest first (cursor)
  * - POST  /api/v1/parties/parties/{id}/activities      log a call/email/WhatsApp/meeting/visit/note
+ * - POST  /api/v1/parties/parties/{id}/follow-up-draft a drafted follow-up (Demo template unless live AI); sends nothing
  * - GET/POST/PATCH /api/v1/parties/lead-sources        the managed list of lead sources
  * Every key lives under ["parties"], so the old app's `parties.party_changed` invalidation refreshes it too.
  */
 
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { parsePartyPage } from "@/features/parties/parse";
+import type { PartySummary } from "@/features/parties/types";
+import type { Page } from "@/features/sales/types";
 import { api, idempotencyHeaders, requestUntyped, type ApiClient } from "@/lib/api/client";
 import { invalidationMap, queryKeys } from "@/lib/api/query-keys";
 import type { components } from "@/lib/api/schema";
@@ -28,6 +32,10 @@ export type Interest = S["Interest"];
 export type Priority = S["Priority"];
 export type Temperature = S["Temperature"];
 export type ActivityKind = S["ActivityKind"];
+/** Domestic (India) or export business (December scope L1); null = not set. */
+export type Market = S["Market"];
+export type FollowUpDraft = S["FollowUpDraft"];
+export type DraftChannel = FollowUpDraft["channel"];
 export interface LeadPage {
   items: LeadRow[];
   total: number;
@@ -59,6 +67,7 @@ export interface LeadQuery {
   interest?: Interest | null;
   priority?: Priority | null;
   temperature?: Temperature | null;
+  market?: Market | null;
   follow_up?: "overdue" | "today" | "week" | null;
   owner_user_id?: string | null;
   sort?: "name" | "follow_up" | "recent";
@@ -75,6 +84,7 @@ export function leadQueryParams(q: LeadQuery): Record<string, string | number | 
     interest: q.interest || undefined,
     priority: q.priority || undefined,
     temperature: q.temperature || undefined,
+    market: q.market || undefined,
     follow_up: q.follow_up || undefined,
     owner_user_id: q.owner_user_id || undefined,
     sort: q.sort && q.sort !== "name" ? q.sort : undefined,
@@ -164,10 +174,16 @@ export interface LeadFieldsInput {
   first_contact_on?: string | null;
   priority?: Priority;
   temperature?: Temperature;
+  market?: Market | null;
 }
 
 export function updateLeadFields(id: string, body: LeadFieldsInput, idempotencyKey: string, client: ApiClient = api): Promise<LeadDetail> {
   return requestUntyped<LeadDetail>(client, "patch", partyPath(id), { body, headers: idempotencyHeaders(idempotencyKey) });
+}
+
+/** Draft a follow-up message for a lead. Nothing is sent or stored; the person copies it or logs it as an activity. */
+export function draftFollowUp(id: string, body: { channel?: DraftChannel | null }, client: ApiClient = api): Promise<FollowUpDraft> {
+  return requestUntyped<FollowUpDraft>(client, "post", `${partyPath(id)}/follow-up-draft`, { body: body.channel ? { channel: body.channel } : {} });
 }
 
 export function createLeadSource(
@@ -183,6 +199,26 @@ export function updateLeadSource(
   client: ApiClient = api,
 ): Promise<LeadSource> {
   return requestUntyped<LeadSource>(client, "patch", `${SOURCES}/${encodeURIComponent(id)}`, { body });
+}
+
+// ---- the customers list with its market (December scope L1) ----------------------------------------------------
+/** A customers-list row: the old app's parsed summary plus the market the old parser does not know. */
+export type CustomerRow = PartySummary & { market: Market | null };
+
+export async function fetchCustomerRows(
+  query: Record<string, string | number | boolean | undefined>,
+  signal?: AbortSignal,
+  client: ApiClient = api,
+): Promise<Page<CustomerRow>> {
+  const raw = await requestUntyped<unknown>(client, "get", PARTIES, { params: { query }, signal });
+  const page = parsePartyPage(raw);
+  const markets = new Map<string, Market>();
+  const items = (raw as { items?: unknown }).items;
+  for (const item of Array.isArray(items) ? items : []) {
+    const row = item as { id?: unknown; market?: unknown };
+    if (typeof row.id === "string" && (row.market === "domestic" || row.market === "export")) markets.set(row.id, row.market);
+  }
+  return { ...page, items: page.items.map((party) => ({ ...party, market: markets.get(party.id) ?? null })) };
 }
 
 // ---- customer facts (module 2) ----------------------------------------------------------------------------------
