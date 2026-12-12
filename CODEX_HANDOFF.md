@@ -24,6 +24,14 @@ New `apps/one` screens register their routes in `apps/one/src/lib/routes.ts`, ne
 `uv run --locked python -m pytest` (Smart App Control blocks the `pytest.exe` shim). Owner inputs still open: the
 four lead owners' emails for the real import; company identity and bank details for documents.
 
+**2026-12-12: two new meeting summaries reshape the next work.** Read the "December 2026 decisions" section of
+`docs/meetings/README.md` before building anything. In short: Phase 1 hides dispatch, messages, quality, reservations
+and taxonomy; leads are kept only in the ERP; new asks include marketplace settlement reports with internal-code ↔
+listing-code mapping, a monthly Tally CSV export (no credit notes, no direct Tally link), today-only vendor POs with
+photos, Crown/Panel Art payment tabs, three-stage stock (board → WIP → finished) by location, a yield calculator,
+delivery challans, an admin activity log and domestic/export lead filters. Some overlap with what exists (module 5
+stock sync, the backend `challans` and `marketplaces` modules): check each against the code before building.
+
 ## TL;DR — is the app finished?
 
 **No. Checkpoint 6 is verified and merged on `main`; handover integration and Slice 6 acceptance remain, together with the explicit product gaps below. No completion percentage is asserted.**

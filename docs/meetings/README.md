@@ -7,8 +7,68 @@ Summaries of Lamikraft team meetings, filed as the owner sends them. Read this f
 | [2026-11-12-sales-crm-scope-and-phases.md](2026-11-12-sales-crm-scope-and-phases.md) | Sales CRM scope, customer page, phases |
 | [2026-11-12-stock-categories-crm-vs-erp-po-pi.md](2026-11-12-stock-categories-crm-vs-erp-po-pi.md) | Three stock categories, CRM versus ERP, PO and PI |
 | [2026-11-12-amazon-integration-and-catalogue.md](2026-11-12-amazon-integration-and-catalogue.md) | Amazon integration, product variations |
+| [2026-12-12-phase-1-scope-and-data-entry.md](2026-12-12-phase-1-scope-and-data-entry.md) | Phase 1 cut down, modules removed, data entry owners, yield calculator |
+| [2026-12-12-marketplaces-tally-po-stock-stages.md](2026-12-12-marketplaces-tally-po-stock-stages.md) | Marketplace settlement reports, code mapping, Tally CSV, vendor PO and payments, three-stage stock |
 
 Dates in file names are the day the summary was received; the meeting dates were not stated.
+
+## December 2026 decisions (newest; they win where they differ from November)
+
+**What changed from the November notes**
+
+| November said | December says |
+|---|---|
+| Leads live in both the Lamikraft CRM and the ERP; the CRM stays unchanged | Leads are now updated **only in the ERP**, not the CRM. One person keeps them current until launch |
+| Old data entered record by record, no Excel or batch import | The product catalogue comes in from a **CSV** (from Akshat Bhattacharjee or Francis); other data is filled in sitting with each person, half an hour per module |
+| Stock is one pool split by category (sample, inventory, exhibition) | Stock is also tracked by **stage**: board (sheet) → work in progress (board cut for a named product) → finished product, and by **location** (office, with a customer as a sample, Ahmedabad, SoneKraft, Iskandarpur factory). The November categories still apply to finished stock |
+| Products: catalogue plus custom, final structure undecided | Only **two kinds**: normal products and custom products. Taxonomy and other catalogue items are removed |
+
+**Phase 1 keeps**: leads, customers, inquiry, quotation, PI, orders, samples, stock overview, marketplaces, yield calculator, delivery challan (Infiniq format).
+
+**Phase 1 removes** from the menu: dispatch and shipment tracking, messages (WhatsApp stays the channel), quality, reservations, taxonomy. Finance is discussed separately later. The backend has `quality`, `logistics` and `channels` modules and inventory reservations; removing them from Phase 1 means not showing them, not deleting code.
+
+**Layout**: quotation and PI side by side, order below them, samples in their own corner, following the Infiniq workflow the team knows. (The left menu stays flat groups, per the November rule.)
+
+**Leads and activity**
+- Separate domestic and export leads with their own field and filter.
+- Manual calls are recorded with "log activity"; the ERP does not place calls.
+- Admin activity page: who created, edited or deleted what, and when.
+- Notifications when the catalogue or a design changes (email CC was suggested).
+- At launch, a Claude-style assistant drafts follow-ups (the Demo adapter stays default until live keys are placed).
+
+**Samples**: sample orders, samples made so far, sample WIP and sample stock, each linked to the 5 or 6 customers who received samples.
+
+**Products and costing**
+- "Add a product" form: photos, specifications, and sizes (customisation) added separately.
+- Catalogue changes (for example menu board dimensions) are confirmed with Priya after the update.
+- Yield calculator: copy the Emergent demo CRM's calculator in the same format. Side and middle gaps are settings the factory may change (the new CNC machine cuts 25 mm less gap).
+- Cost breakup waits for Raj Ji's information from the factory. The rate calculator's variables and formula are still to come from the team.
+
+**Marketplaces**
+- Orders from Amazon, Flipkart, the website and others land in one place. Amazon is pulled with an API key; Flipkart by API too; Pepperfry access is still being checked (its report is not on an API today).
+- Monthly settlement reports (Excel and PDF) list deductions under headings such as commission and ads; a 300-rupee sale can pay out 150. The system should show sales and net payout per stock code (for example CB2).
+- **Product code mapping**: one internal code per product (for example CB02-963), linked once to each marketplace listing code. Several listings can map to one product. Never change or delete the platform code, so history stays intact. (Same approach as linking ESSL device codes to HR OS codes.)
+- **Stock sync** (proposal): one order reduces stock on every marketplace, Unicommerce-style. Flag below 10 units, close the listing below 5. Open question: whether Amazon lets a third party write stock back.
+- Cartons for online sale are blocked in stock but stay recorded. No stock leaves unrecorded.
+- Orders link to products only once product data is entered.
+
+**Billing and Tally**
+- Marketplaces bill each order themselves. Only registered (GST) customers, about 1 in 100, need a company bill; the proposal is to raise those in the ERP following Tally's bill series.
+- No direct Tally link for now (access is read-only); a later feature. Instead, a monthly filtered **bulk CSV export** in a format Tally can import. The format is still to be agreed.
+- **No credit notes in this system**; they are made in Tally if needed.
+
+**Purchase orders and vendor payments**
+- Vendor PO follows the Infiniq/Infinix format plus product photos and a full description.
+- **A PO can only be dated today**; no back-dating.
+- Small sample POs are entered too. Historic POs arrive as zip files: SoonCraft in one, Metal Risers in another, the rest one zip each, vendors and orders in separate folders.
+- Invoice payment tracking per step (for example "pay SoneKraft" or "awaiting customer").
+- Two billing entities: **Crown** bills export (US), **Panel Art** bills domestic. Crown is part of Lamikraft yet also acts as a vendor: Crown's POs are paid by Crown, so Crown gets its own tab, with one combined total. Panel Art pays and is invoiced by Crown for board cost. SoneKraft is Crown's customer and Panel Art's vendor; boards sent, converted and remaining are tracked. The payment structure is still being finalised with Raj Ji.
+
+**Other modules named**: margin per order and in total (P&L); reimbursement of daily expense claims (not HR); delivery challan for stock movement, most important for exhibitions.
+
+**Still open**: PO sample formats (owner to share), Tally CSV format, Amazon stock write-back, Pepperfry access, Crown and Panel Art payment structure, rate calculator formula, cost breakup. Stock and order data is in a Drive sheet Raj Ji keeps current.
+
+**Names**: the transcripts spell the CNC vendor several ways (SoneKraft, SoonCraft, Stonecraft, Kronecraft) and the reference ERP as Infinix and Infiniq. The reference ERP is almost certainly Infinique, the flow reference the owner already named (`D:\Infinique_ERP\infinique-ops`); the vendor spellings are most likely one company, not confirmed. Also named: Akshat Bhattacharjee (catalogue CSV), Akshar (activity log example), Shalimouli (source of the current leads).
 
 ## Phases and priority
 
