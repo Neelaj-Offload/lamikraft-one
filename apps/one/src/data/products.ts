@@ -9,6 +9,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import {
+  CATALOGUE,
   deleteMedia,
   fetchCategories,
   fetchHistory,
@@ -161,6 +162,19 @@ export function useUploadMedia(productId: string) {
       Promise.all(files.map((file) => uploadMedia(productId, file, mediaType))),
     onSuccess: () => refresh(),
   });
+}
+
+/** Stores an image once (`POST /files?purpose=image`); the returned file id can be attached to several products. */
+export async function storeImage(file: File, client = api): Promise<string> {
+  const form = new FormData();
+  form.append("file", file);
+  const stored = await requestUntyped<{ id: string }>(client, "post", "/api/v1/files", { params: { query: { purpose: "image" } }, body: form });
+  return stored.id;
+}
+
+/** Attaches a stored image to a product as a photo; the product's first photo becomes its main one. */
+export async function attachImage(productId: string, fileId: string, client = api): Promise<void> {
+  await requestUntyped<MediaRead>(client, "post", `${CATALOGUE}/products/${encodeURIComponent(productId)}/media`, { body: { file_id: fileId, media_type: "image" } });
 }
 
 export function useMediaCommand() {

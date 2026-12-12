@@ -24,7 +24,7 @@ const UPLOAD_AS: { value: MediaType; label: string }[] = [
   { value: "document", label: "Document" },
 ];
 
-function uploadProblem(error: unknown): string {
+export function uploadProblem(error: unknown): string {
   if (error instanceof ProblemError) {
     if (error.status === 413) return "That file is too large. Photos can be up to 15 MB and documents up to 25 MB.";
     if (error.status === 415) return "That file type is not accepted. Use JPEG, PNG, GIF, WebP, PDF or an Office file.";
