@@ -1,11 +1,9 @@
 "use client";
 
-import type { Route } from "next";
 import type { ReactNode } from "react";
 import { useScreenContribution } from "@/features/assistant/screen-context-store";
 import type { InboxItem, InboxPage } from "@/features/inbox/types";
 import { formatDayTime } from "@/lib/format/time";
-import { canAccessRoute, matchRoute } from "~/lib/routes";
 import { useNow, useSession } from "@/lib/session/context";
 import { useInboxCounts, useInboxList } from "~/data/inbox";
 import { Page, PageHeader, PageSection } from "~/shell/page";
@@ -90,7 +88,6 @@ function EmptyPanel({ view, action }: { view: InboxView; action?: ReactNode }) {
 
 /** One kind of work: approvals, exceptions or conversations. */
 function KindView({ view, cursor, taskId }: { view: Exclude<InboxView, "all">; cursor: string | null; taskId: string | null }) {
-  const { permissionKeys } = useSession();
   const query = useInboxList(VIEW_TAB[view], cursor);
   useInboxContribution(`inbox_${VIEW_TAB[view]}`, query.data?.items, taskId, VIEW_TAB[view]);
 
@@ -98,14 +95,9 @@ function KindView({ view, cursor, taskId }: { view: Exclude<InboxView, "all">; c
   if (!query.data) return <ErrorBlock error={query.error} what={VIEW_LABEL[view]} onRetry={() => void query.refetch()} />;
 
   if (query.data.items.length === 0) {
-    const messagesRoute = matchRoute("/sales/customer-messages");
     const action = cursor ? (
       <ButtonLink href={viewHref(view)} variant="secondary" iconLeft="arrowLeft">
         Back to the start
-      </ButtonLink>
-    ) : view === "conversations" && messagesRoute && canAccessRoute(messagesRoute, permissionKeys) ? (
-      <ButtonLink href={"/sales/customer-messages" as Route} variant="secondary" iconRight="arrowRight">
-        See every customer message
       </ButtonLink>
     ) : (
       <ButtonLink href="/today" variant="secondary" iconRight="arrowRight">

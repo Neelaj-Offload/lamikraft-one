@@ -14,10 +14,10 @@ import { CodeReasonDialog, DemoBadge, stagger } from "./parts";
 
 const FAILED = "That did not go through";
 
+/** Credit notes are made in Tally (2026-12-12), so they are not offered here; existing ones still open by URL. */
 const SCREENS: { href: string; label: string; icon: IconName; line: string; demo?: boolean }[] = [
   { href: "/finance/invoices", label: "Invoices", icon: "receipt", line: "Drafts, approvals and issued invoices, with what each still owes." },
   { href: "/finance/receipts", label: "Receipts", icon: "banknote", line: "Money received from customers and the invoices it settled." },
-  { href: "/finance/credit-notes", label: "Credit notes", icon: "undo", line: "Credits raised against issued invoices." },
   { href: "/finance/ageing", label: "Ageing", icon: "clock", line: "What each customer owes, by how long it has been due." },
   { href: "/finance/exceptions", label: "Exceptions", icon: "alert", line: "Blocked issues, overdue invoices, loose receipts and thin margins." },
   { href: "/finance/accounting-sync", label: "Accounting sync", icon: "refresh", line: "Hand issued documents to accounting as a journal, then reconcile.", demo: true },

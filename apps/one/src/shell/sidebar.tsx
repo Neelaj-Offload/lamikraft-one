@@ -18,8 +18,9 @@ export interface SidebarProps {
 
 /**
  * The left-side menu. It is flat: every screen is a top-level link with its own icon, and the
- * links are categorised under plain headings (Sales, Products, Operations, Finance). Nothing
- * expands, collapses or nests.
+ * links are categorised under plain headings (Sales, Products, Operations, Finance, Admin). Nothing
+ * expands, collapses or nests. Settings keeps its own link at the foot; its admin screens that earn a
+ * top-level entry (the activity log) are listed under the Admin heading.
  *
  * Below 1280px, or when collapsed, it becomes an icon rail showing one icon per group (its first
  * screen); the group's other screens are then offered by the pill row above the page.
@@ -73,7 +74,7 @@ export function Sidebar({ areas, inboxCount, collapsed, onToggle, companyName, s
             return (
               <section key={area.id} className="side-section" aria-labelledby={headingId}>
                 <h2 id={headingId} className="t-overline side-label side-text">
-                  {area.label}
+                  {area.groupLabel ?? area.label}
                 </h2>
                 <ul className="side-list">
                   {area.items.map((item, index) => (
@@ -82,9 +83,10 @@ export function Sidebar({ areas, inboxCount, collapsed, onToggle, companyName, s
                         href={item.href}
                         className="side-link"
                         aria-current={current === item ? "page" : undefined}
-                        // In rail mode the first screen stands for its whole group.
-                        data-rail-active={index === 0 && isActive}
-                        title={index === 0 ? area.label : item.label}
+                        // In rail mode the first screen stands for its whole group. Settings has its own
+                        // foot link, so its admin entry lights only on its own screen.
+                        data-rail-active={index === 0 && (area.id === "settings" ? current === item : isActive)}
+                        title={index === 0 && area.id !== "settings" ? area.label : item.label}
                       >
                         <Icon name={item.icon} size={20} />
                         <span className="side-link-text side-text">{item.label}</span>

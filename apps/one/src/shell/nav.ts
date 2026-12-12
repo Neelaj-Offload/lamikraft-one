@@ -8,6 +8,10 @@
  * Areas come from the session bootstrap (only authorised, switched-on areas are offered) and each
  * link is checked against the shared route manifest, so navigation never shows a dead or forbidden
  * link. Labels use the team's own vocabulary (docs/meetings): leads, customers, quotations, stock.
+ *
+ * Phase 1 (meetings of 2026-12-12) keeps dispatch, messages, quality, reservations, taxonomy and credit
+ * notes out of the menu. Their routes stay registered, so the pages still open by URL for anyone with
+ * the permission; nothing here links to them.
  */
 
 import type { Route } from "next";
@@ -27,6 +31,8 @@ export interface NavItem {
   also?: readonly string[];
   /** Current only on exactly this path (a group's overview), never on its child screens. */
   exact?: boolean;
+  /** A permission key the person must hold exactly, on top of the route's own check. */
+  permission?: string;
 }
 
 export interface NavArea {
@@ -36,6 +42,8 @@ export interface NavArea {
   href: Route;
   /** One line that says what the area is for; shown on hubs and the phone Work screen. */
   blurb: string;
+  /** The heading of the area's group in the menu, when it differs from the area's name. */
+  groupLabel?: string;
   /** The area's screens, all at one level. Where the area has a landing screen it is the first item. */
   items: readonly NavItem[];
 }
@@ -55,12 +63,10 @@ export const NAV_AREAS: readonly NavArea[] = [
       { label: "Customers", icon: "users", href: "/sales/parties?status=active" as Route, path: "/sales/parties" },
       { label: "Enquiries", icon: "mail", href: "/sales/enquiries" },
       { label: "Quotations", icon: "fileText", href: "/sales/quotes" },
+      { label: "Proforma invoices", icon: "receipt", href: "/sales/proforma-invoices" as Route },
       { label: "Orders", icon: "cart", href: "/sales/orders" },
       { label: "Samples", icon: "packageOpen", href: "/sales/samples" },
-      { label: "Proforma invoices", icon: "receipt", href: "/sales/proforma-invoices" as Route },
       { label: "Marketplaces", icon: "cart", href: "/sales/marketplaces" as Route },
-      { label: "Custom products", icon: "shapes", href: "/sales/custom-products" },
-      { label: "Messages", icon: "message", href: "/sales/customer-messages" },
     ],
   },
   {
@@ -70,10 +76,12 @@ export const NAV_AREAS: readonly NavArea[] = [
     href: "/products",
     blurb: "The catalogue: designs, decors, sizes and prices.",
     items: [
-      { label: "Catalogue", icon: "box", href: "/products", also: ["/products/"] },
+      // The two kinds of product (2026-12-12): catalogue products and custom (made-to-order) products.
+      { label: "Products", icon: "box", href: "/products", also: ["/products/"] },
+      { label: "Custom products", icon: "shapes", href: "/sales/custom-products" },
       { label: "Price lists", icon: "tag", href: "/products/price-lists" },
       { label: "Completeness", icon: "clipboardCheck", href: "/products/completeness" },
-      { label: "Taxonomy", icon: "layers", href: "/products/taxonomy" },
+      { label: "Yield calculator", icon: "calculator", href: "/products/yield-calculator" as Route },
     ],
   },
   {
@@ -81,16 +89,13 @@ export const NAV_AREAS: readonly NavArea[] = [
     label: "Operations",
     icon: "factory",
     href: "/operations",
-    blurb: "Stock, production, purchasing and dispatch.",
+    blurb: "Stock, production, purchasing and challans.",
     items: [
       { label: "Overview", icon: "factory", href: "/operations", exact: true },
       { label: "Stock", icon: "warehouse", href: "/operations/inventory" },
-      { label: "Reservations", icon: "bookmark", href: "/operations/reservations" },
       { label: "Production", icon: "hammer", href: "/operations/production/work-orders", also: ["/operations/production"] },
       { label: "Cut plans", icon: "scissors", href: "/operations/cutting" },
       { label: "Purchasing", icon: "clipboard", href: "/operations/purchasing/orders", also: ["/operations/purchasing"] },
-      { label: "Quality", icon: "flask", href: "/operations/quality" },
-      { label: "Dispatch", icon: "truck", href: "/operations/dispatch" },
       { label: "Challans", icon: "fileCheck", href: "/operations/challans" },
     ],
   },
@@ -104,13 +109,21 @@ export const NAV_AREAS: readonly NavArea[] = [
       { label: "Overview", icon: "wallet", href: "/finance", exact: true },
       { label: "Invoices", icon: "receipt", href: "/finance/invoices" },
       { label: "Receipts", icon: "banknote", href: "/finance/receipts" },
-      { label: "Credit notes", icon: "undo", href: "/finance/credit-notes" },
       { label: "Ageing", icon: "clock", href: "/finance/ageing" },
       { label: "Exceptions", icon: "alert", href: "/finance/exceptions" },
       { label: "Accounting sync", icon: "refresh", href: "/finance/accounting-sync" },
     ],
   },
-  { id: "settings", label: "Settings", icon: "settings", href: "/settings", blurb: "Your profile, your team and how the workspace behaves.", items: [] },
+  {
+    id: "settings",
+    label: "Settings",
+    icon: "settings",
+    href: "/settings",
+    blurb: "Your profile, your team and how the workspace behaves.",
+    // Settings itself is the link at the foot of the menu; its group lists the admin screens worth a top-level entry.
+    groupLabel: "Admin",
+    items: [{ label: "Activity log", icon: "history", href: "/settings/audit", permission: "audit.log.read" }],
+  },
 ];
 
 function pathOf(item: NavItem): string {
@@ -122,6 +135,10 @@ function allowed(path: string, permissionKeys: ReadonlySet<string>): boolean {
   return route !== null && canAccessRoute(route, permissionKeys);
 }
 
+function itemAllowed(item: NavItem, permissionKeys: ReadonlySet<string>): boolean {
+  return (item.permission === undefined || permissionKeys.has(item.permission)) && allowed(pathOf(item), permissionKeys);
+}
+
 /** Areas and items this person may open, in display order. */
 export function visibleAreas(nav: readonly NavEntry[], permissionKeys: ReadonlySet<string>): NavArea[] {
   const offered = new Set(nav.map((entry) => entry.key));
@@ -129,13 +146,31 @@ export function visibleAreas(nav: readonly NavEntry[], permissionKeys: ReadonlyS
   for (const area of NAV_AREAS) {
     if (!offered.has(area.id)) continue;
     if (!allowed(String(area.href), permissionKeys)) continue;
-    out.push({ ...area, items: area.items.filter((item) => allowed(pathOf(item), permissionKeys)) });
+    out.push({ ...area, items: area.items.filter((item) => itemAllowed(item, permissionKeys)) });
   }
   return out;
 }
 
-/** The area a pathname belongs to (from the manifest), or null for hubs and unknown paths. */
+/**
+ * The group that files a screen under a different area than the manifest gives it (Custom products are
+ * sales routes, but the menu shows them with Products), or null.
+ */
+function claimedArea(pathname: string): NavArea["id"] | null {
+  for (const area of NAV_AREAS) {
+    for (const item of area.items) {
+      if (item.exact) continue;
+      const path = pathOf(item);
+      if (matchRoute(path)?.area === area.id) continue;
+      if (pathname === path || pathname.startsWith(`${path}/`)) return area.id;
+    }
+  }
+  return null;
+}
+
+/** The area a pathname belongs to (the menu's grouping, else the manifest), or null for hubs and unknown paths. */
 export function areaOf(pathname: string): NavArea["id"] | null {
+  const claimed = claimedArea(pathname);
+  if (claimed) return claimed;
   const area = matchRoute(pathname)?.area;
   if (!area || area === "auth" || area === "hub") return null;
   // Search and Activity sit under Today in the manifest; neither should light up Today.

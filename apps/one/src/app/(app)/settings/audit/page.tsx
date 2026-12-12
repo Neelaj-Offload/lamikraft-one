@@ -7,10 +7,10 @@ import { queryKeys } from "@/lib/api/query-keys";
 import { serverGetJson } from "@/lib/session/server";
 import { AuditLog } from "~/screens/settings-data/audit";
 
-export const metadata: Metadata = { title: "Audit log · Settings" };
+export const metadata: Metadata = { title: "Activity log · Settings" };
 
 /**
- * The audit log: filters and the keyset cursor live in the URL. An undated page is fetched on the
+ * The activity log (the audit log): filters and the keyset cursor live in the URL. An undated page is fetched on the
  * server (with the browser's cookies) and hydrates the client under the same key; a dated range
  * depends on the person's time zone, so it is left to the client, as is any failed prefetch.
  */

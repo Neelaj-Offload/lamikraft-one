@@ -38,7 +38,7 @@ const TILES: Record<string, Tile> = {
 
   "settings-users": { group: "people", label: "Users", icon: "userCog", line: "Invite people, change their roles, and switch access off or back on." },
   "settings-roles": { group: "people", label: "Roles", icon: "badgeCheck", line: "What each role may see and do, including roles you define yourself." },
-  "settings-audit": { group: "people", label: "Audit log", icon: "history", line: "Who did what, when, and whether it was allowed." },
+  "settings-audit": { group: "people", label: "Activity log", icon: "history", line: "Who created, changed or deleted what, when, and whether it was allowed." },
 
   "settings-company": { group: "company", label: "Company", icon: "building", line: "The name, bank accounts, terms and brands printed on your documents." },
   "settings-quotes": { group: "company", label: "Quotation settings", icon: "fileText", line: "Defaults for new quotations: validity, revisions and who owns a duplicate." },

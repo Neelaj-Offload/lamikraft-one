@@ -151,11 +151,6 @@ export function EnquiryList({ state }: { state: EnquiryListState }) {
                   icon="inbox"
                   title="No enquiries yet"
                   text="When a lead or customer asks for a price by email, WhatsApp or the website, their request lands here."
-                  actions={
-                    <ButtonLink variant="secondary" href={"/sales/customer-messages" as Route}>
-                      Open messages
-                    </ButtonLink>
-                  }
                 />
               )
             }

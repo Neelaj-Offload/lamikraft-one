@@ -1,16 +1,14 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { useScreenContribution } from "@/features/assistant/screen-context-store";
-import { createCreditNote, pdfHref, transitionDocument, type InvoiceAction, type InvoiceDetail, type TransitionResult } from "@/features/finance/api";
+import { pdfHref, transitionDocument, type InvoiceAction, type InvoiceDetail, type TransitionResult } from "@/features/finance/api";
 import { docBase, type DocKind } from "@/features/finance/list-state";
 import { useFinanceCommand } from "@/features/finance/use-finance-command";
 import { queryKeys } from "@/lib/api/query-keys";
 import { asRoute, CANCEL_REASONS, documentStatus, REJECT_REASONS, TAX_STATUS_LABEL, useFinanceDocument } from "~/data/finance";
 import { Page, RecordHeader } from "~/shell/page";
 import { Badge, Banner, Button, ButtonLink, DateText, FactStrip, Menu, Money, Tabs, toast, type IconName, type MenuAction } from "~/ui";
-import { CreditNoteDialog } from "./credit-note-dialog";
 import { ActivityView, LinesView, OverviewView, SettlementsView } from "./document-views";
 import { CodeReasonDialog, RecordLoading, RecordProblem, StatusBadge } from "./parts";
 import { viewHref, type DocumentView } from "./views";
@@ -39,12 +37,10 @@ export function DocumentRecord({ kind, id, view }: { kind: DocKind; id: string; 
 type Step = { id: InvoiceAction; label: string; icon: IconName; run: () => void };
 
 function Loaded({ kind, doc, view }: { kind: DocKind; doc: InvoiceDetail; view: DocumentView }) {
-  const router = useRouter();
   const key = useMemo(() => queryKeys.finance.document(kind, doc.id), [kind, doc.id]);
   const { run, pending, offline } = useFinanceCommand<InvoiceDetail>(key);
-  const [dialog, setDialog] = useState<null | "reject" | "cancel" | "credit">(null);
+  const [dialog, setDialog] = useState<null | "reject" | "cancel">(null);
   const allowed = new Set(doc.allowed_transitions.map((transition) => transition.action));
-  const caps = doc.capabilities;
   const credit = kind === "credit_note";
   const noun = credit ? "credit note" : "invoice";
   const number = doc.document_number ?? `Draft ${doc.draft_ref}`;
@@ -73,7 +69,7 @@ function Loaded({ kind, doc, view }: { kind: DocKind; doc: InvoiceDetail; view: 
 
   const menu: MenuAction[] = others.map((step) => ({ id: step.id, label: step.label, icon: step.icon, isDisabled: Boolean(offline), onAction: step.run }));
   if (allowed.has("reject")) menu.push({ id: "reject", label: "Send back to draft", icon: "undo", isDisabled: Boolean(offline), onAction: () => setDialog("reject") });
-  if (caps.create_credit_note?.allowed) menu.push({ id: "credit", label: "Create credit note", icon: "filePlus", isDisabled: Boolean(offline), onAction: () => setDialog("credit") });
+  // Credit notes are made in Tally (2026-12-12): no "Create credit note" here, though the server still offers it.
   if (allowed.has("cancel")) menu.push({ id: "cancel", label: `Cancel ${noun}`, icon: "xCircle", tone: "danger", isDisabled: Boolean(offline), onAction: () => setDialog("cancel") });
   const only = menu.length === 1 ? menu[0] : null;
 
@@ -207,18 +203,6 @@ function Loaded({ kind, doc, view }: { kind: DocKind; doc: InvoiceDetail; view: 
         confirmLabel={`Cancel ${noun}`}
         onConfirm={async (code, note) => Boolean(await act("cancel", "Cancelled", { code, note }))}
       />
-      {caps.create_credit_note?.allowed ? (
-        <CreditNoteDialog
-          doc={doc}
-          isOpen={dialog === "credit"}
-          onClose={() => setDialog(null)}
-          onCreate={async (lines, reason) => {
-            const creditNote = await run("credit", (k) => createCreditNote(doc.id, lines, reason, k), { done: "Credit note draft created", failed: FAILED });
-            if (creditNote) router.push(asRoute(`/finance/credit-notes/${creditNote.id}`));
-            return Boolean(creditNote);
-          }}
-        />
-      ) : null}
     </Page>
   );
 }

@@ -42,13 +42,6 @@ export function FulfilmentView({ order }: { order: OrderDetail }) {
           title="Stock held"
           titleAs="h2"
           className="rise min-w-0"
-          action={
-            canOpen("/operations/reservations") ? (
-              <ButtonLink href="/operations/reservations" variant="ghost" size="sm" iconRight="arrowRight">
-                All reservations
-              </ButtonLink>
-            ) : undefined
-          }
         >
           {order.reservations.length === 0 ? (
             <EmptyState compact icon="bookmark" title="Nothing is held yet" text="Reserving stock holds it in the warehouse for this order, so it cannot be promised twice." />
@@ -84,9 +77,9 @@ export function FulfilmentView({ order }: { order: OrderDetail }) {
           className="rise min-w-0"
           style={stagger(1)}
           action={
-            canOpen("/operations/dispatch") ? (
-              <ButtonLink href="/operations/dispatch" variant="ghost" size="sm" iconRight="arrowRight">
-                Dispatch
+            canOpen("/operations/challans") ? (
+              <ButtonLink href="/operations/challans" variant="ghost" size="sm" iconRight="arrowRight">
+                Challans
               </ButtonLink>
             ) : undefined
           }

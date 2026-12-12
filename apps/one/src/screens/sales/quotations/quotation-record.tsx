@@ -383,7 +383,7 @@ function Overview({ quote, editable, actions, order, path }: { quote: QuoteDetai
                 ) : null}
                 {quote.origin_message_id ? (
                   <li>
-                    <TextLink href="/sales/customer-messages">The customer&apos;s message</TextLink>
+                    <span className="t-body-sm text-ink-2">A customer&apos;s message</span>
                   </li>
                 ) : null}
                 {quote.duplicated_from_quote_id ? (

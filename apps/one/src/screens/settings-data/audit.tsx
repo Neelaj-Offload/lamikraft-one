@@ -117,7 +117,7 @@ export function AuditLog({ state }: { state: AuditListState }) {
   const filtered = Boolean(state.action_prefix || state.outcome || state.occurred_from || state.occurred_to);
 
   const header = (
-    <PageHeader breadcrumb={SETTINGS_CRUMBS} title="Audit log" lead="Every action recorded in your company, newest first: who did it, to which record, and whether it went through." />
+    <PageHeader breadcrumb={SETTINGS_CRUMBS} title="Activity log" lead="Every action recorded in your company, newest first: who did it, to which record, and whether it went through." />
   );
 
   if (!allowed) {
@@ -166,7 +166,7 @@ export function AuditLog({ state }: { state: AuditListState }) {
         </GlassPanel>
       )}
       {data && (state.cursor || data.next_cursor) ? (
-        <nav aria-label="Audit log pages" className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+        <nav aria-label="Activity log pages" className="flex min-w-0 flex-wrap items-center justify-between gap-3">
           <span className="t-body-sm text-ink-3">{state.cursor ? "Showing older entries." : "Showing the newest entries."}</span>
           <div className="flex gap-2">
             {state.cursor ? (

@@ -32,7 +32,7 @@ const FIX_LABEL: Record<string, string> = {
   no_packaging: "Add it in Packaging",
   no_carton_qty: "Add it in Packaging",
   no_unit_weight: "Add it in Packaging",
-  category_inactive: "Open Taxonomy",
+  category_inactive: "Choose another in Details",
 };
 
 function gapsOf(product: ProductDetail): { blocking: Gap[]; tidy: Gap[] } {

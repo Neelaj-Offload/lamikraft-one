@@ -14,15 +14,10 @@ import {
   DEFAULT_CHALLAN_LIST,
   type ChallanListState,
 } from "@/features/challans/list-state";
-import { fetchShortages } from "@/features/inventory/api";
-import { fetchShipments } from "@/features/logistics/api";
-import { shipmentListHref } from "@/features/logistics/list-state";
 import { fetchPurchaseOrders } from "@/features/procurement/api";
 import { poListHref } from "@/features/procurement/list-state";
 import { fetchWorkOrders } from "@/features/production/api";
 import { workOrdersHref, type WorkOrderListState } from "@/features/production/list-state";
-import { fetchInspections } from "@/features/quality/api";
-import { inspectionListHref } from "@/features/quality/list-state";
 import { queryKeys } from "@/lib/api/query-keys";
 import { canAccessRoute, matchRoute } from "~/lib/routes";
 import { useSession } from "@/lib/session/context";
@@ -51,14 +46,12 @@ interface AttentionRow {
   mono?: boolean;
 }
 
+/** Phase 1 screens only: reservations, quality and dispatch stay off this page (2026-12-12), though they open by URL. */
 const SCREENS: { href: string; label: string; icon: IconName; line: string }[] = [
   { href: "/operations/inventory", label: "Stock", icon: "boxes", line: "What is on hand in each warehouse, free or held." },
-  { href: "/operations/reservations", label: "Reservations", icon: "bookmark", line: "Stock held for orders, and the demand it cannot cover." },
   { href: "/operations/production/work-orders", label: "Production", icon: "factory", line: "Work orders from release to finished output." },
   { href: "/operations/cutting", label: "Cutting", icon: "scissors", line: "Cut plans that get the most pieces from each sheet." },
   { href: "/operations/purchasing/orders", label: "Purchasing", icon: "cart", line: "Purchase orders to suppliers, and the goods they bring in." },
-  { href: "/operations/quality", label: "Quality", icon: "clipboardCheck", line: "Inspections of received goods and finished output." },
-  { href: "/operations/dispatch", label: "Dispatch", icon: "truck", line: "Shipments and packing lists, from booking to delivery." },
   { href: "/operations/challans", label: "Challans", icon: "fileCheck", line: "Delivery challans for goods going out and coming back." },
 ];
 
@@ -66,11 +59,9 @@ function StatFigure({ value }: { value: number | undefined }) {
   return value === undefined ? <Skeleton width={44} height={32} /> : <CountUp value={value} />;
 }
 
-const INSPECTIONS = { status: "pending", offset: 0 } as const;
 const IN_PROGRESS = { q: "", status: "in_progress", blocked: false, offset: 0 } as const satisfies WorkOrderListState;
 const BLOCKED = { q: "", status: null, blocked: true, offset: 0 } as const satisfies WorkOrderListState;
 const OVERDUE_POS = { q: "", status: null, overdue: true, offset: 0 };
-const EXCEPTIONS = { q: "", status: "exception", offset: 0 };
 const STILL_OUT: ChallanListState = { ...DEFAULT_CHALLAN_LIST, pending: true };
 
 /** The operations overview: the numbers that matter, what is stuck or late, and the way into each screen. */
@@ -80,15 +71,10 @@ export function OperationsHub() {
     const route = matchRoute(path);
     return route !== null && canAccessRoute(route, permissionKeys);
   };
-  const canStock = permissionKeys.has("inventory.stock.read");
-  const canQuality = permissionKeys.has("quality.inspection.read");
   const canProduction = permissionKeys.has("production.work_order.read");
   const canChallans = permissionKeys.has("challans.challan.read");
   const canPurchasing = permissionKeys.has("procurement.purchase_order.read");
-  const canDispatch = permissionKeys.has("logistics.shipment.read");
 
-  const shortages = useQuery({ queryKey: queryKeys.inventory.shortages(), queryFn: ({ signal }) => fetchShortages(signal), enabled: canStock });
-  const inspections = useQuery({ queryKey: queryKeys.quality.inspections(INSPECTIONS), queryFn: ({ signal }) => fetchInspections(INSPECTIONS, signal), enabled: canQuality });
   const running = useQuery({ queryKey: queryKeys.production.workOrders({ ...IN_PROGRESS }), queryFn: ({ signal }) => fetchWorkOrders(IN_PROGRESS, signal), enabled: canProduction });
   const blocked = useQuery({ queryKey: queryKeys.production.workOrders({ ...BLOCKED }), queryFn: ({ signal }) => fetchWorkOrders(BLOCKED, signal), enabled: canProduction });
   const summary = useQuery({
@@ -99,13 +85,9 @@ export function OperationsHub() {
   });
   const out = useQuery({ queryKey: challanListQueryKey(STILL_OUT), queryFn: ({ signal }) => fetchChallans(challanListParams(STILL_OUT), signal), enabled: canChallans });
   const overduePos = useQuery({ queryKey: queryKeys.procurement.orders({ ...OVERDUE_POS }), queryFn: ({ signal }) => fetchPurchaseOrders(OVERDUE_POS, signal), enabled: canPurchasing });
-  const exceptions = useQuery({ queryKey: queryKeys.logistics.shipments(EXCEPTIONS), queryFn: ({ signal }) => fetchShipments(EXCEPTIONS, signal), enabled: canDispatch });
 
   const sources = [
-    ...(canDispatch ? [exceptions] : []),
-    ...(canStock ? [shortages] : []),
     ...(canProduction ? [blocked] : []),
-    ...(canQuality ? [inspections] : []),
     ...(canPurchasing ? [overduePos] : []),
     ...(canChallans ? [out, summary] : []),
   ];
@@ -115,33 +97,6 @@ export function OperationsHub() {
   const lateBack = (out.data?.items ?? []).filter((challan) => challan.expected_return_date !== null && today !== null && challan.expected_return_date < today);
 
   const rows: AttentionRow[] = [
-    ...(exceptions.data?.items ?? []).slice(0, PER_SOURCE).map<AttentionRow>((shipment) => ({
-      id: `shipment-${shipment.id}`,
-      kind: "Shipment",
-      icon: "truck",
-      title: shipment.shipment_number,
-      detail: [shipment.party_name, shipment.transporter_name].filter(Boolean).join(" · "),
-      ask: "Exception",
-      tone: "ember",
-      at: shipment.planned_dispatch_date,
-      href: shipment.path,
-      mono: true,
-    })),
-    ...(shortages.data ?? []).slice(0, PER_SOURCE).map<AttentionRow>((shortage) => ({
-      id: `shortage-${shortage.id}`,
-      kind: "Shortage",
-      icon: "boxes",
-      title: shortage.product.name,
-      detail: (
-        <>
-          {shortage.warehouse.code} · short by <Qty value={{ value: shortage.shortfall, uom: shortage.unit ?? "" }} />
-        </>
-      ),
-      ask: "Short",
-      tone: "ember",
-      at: shortage.detected_at,
-      href: "/operations/reservations",
-    })),
     ...(blocked.data?.items ?? []).slice(0, PER_SOURCE).map<AttentionRow>((order) => ({
       id: `work-order-${order.id}`,
       kind: "Work order",
@@ -153,17 +108,6 @@ export function OperationsHub() {
       at: order.updated_at,
       href: `/operations/production/work-orders/${encodeURIComponent(order.id)}`,
       mono: true,
-    })),
-    ...(inspections.data?.items ?? []).slice(0, PER_SOURCE).map<AttentionRow>((inspection) => ({
-      id: `inspection-${inspection.id}`,
-      kind: "Inspection",
-      icon: "clipboardCheck",
-      title: inspection.product.name,
-      detail: [inspection.inspection_number, inspection.subject_label].filter(Boolean).join(" · "),
-      ask: "Inspect",
-      tone: "amber",
-      at: inspection.requested_at,
-      href: inspection.path,
     })),
     ...(overduePos.data?.items ?? []).slice(0, PER_SOURCE).map<AttentionRow>((po) => ({
       id: `po-${po.id}`,
@@ -192,30 +136,6 @@ export function OperationsHub() {
   ].slice(0, ATTENTION_LIMIT);
 
   const tiles: ReactNode[] = [];
-  if (canStock) {
-    const count = shortages.data?.length;
-    tiles.push(
-      <StatTile
-        key="shortages"
-        label="Short of stock"
-        value={<StatFigure value={count} />}
-        foot={count === undefined ? undefined : count > 0 ? "Demand the free stock cannot cover" : "Every reservation is covered"}
-        dot={Boolean(count)}
-        href={"/operations/reservations" as Route}
-      />,
-    );
-  }
-  if (canQuality) {
-    tiles.push(
-      <StatTile
-        key="inspections"
-        label="Waiting for inspection"
-        value={<StatFigure value={inspections.data?.total} />}
-        foot={inspections.data ? (inspections.data.total > 0 ? "Received goods and output to check" : "Nothing waiting to be checked") : undefined}
-        href={inspectionListHref(INSPECTIONS) as Route}
-      />,
-    );
-  }
   if (canProduction) {
     tiles.push(
       <StatTile
@@ -268,18 +188,6 @@ export function OperationsHub() {
       />,
     );
   }
-  if (tiles.length < 4 && canDispatch) {
-    tiles.push(
-      <StatTile
-        key="shipments"
-        label="Shipments with an exception"
-        value={<StatFigure value={exceptions.data?.total} />}
-        foot={exceptions.data ? (exceptions.data.total > 0 ? "Held up on the way" : "Every shipment is moving") : undefined}
-        href={shipmentListHref(EXCEPTIONS) as Route}
-      />,
-    );
-  }
-
   const screens = SCREENS.filter((screen) => can(screen.href));
   const firstName = user?.display_name?.split(" ")[0];
 
@@ -290,10 +198,10 @@ export function OperationsHub() {
         eyebrow={firstName ? `Operations · ${firstName}` : "Operations"}
         title={
           <>
-            From supplier to <em>dispatch</em>
+            From supplier to <em>delivery</em>
           </>
         }
-        lead="What is short, waiting, blocked or late across stock, production, purchasing and dispatch today."
+        lead="What is blocked or late across production, purchasing and challans today."
         actions={
           permissionKeys.has("challans.challan.create") ? (
             <ButtonLink href={"/operations/challans/new" as Route} iconLeft="plus">
@@ -314,7 +222,7 @@ export function OperationsHub() {
       ) : null}
 
       {sources.length > 0 ? (
-        <PageSection title="Needs attention" description="Problems first: shipments held up and stock that is short, then blocked work, goods to inspect and anything late." index={1}>
+        <PageSection title="Needs attention" description="Blocked work first, then purchase orders past their date and challans due back." index={1}>
           {failed.length > 0 ? (
             <Banner
               tone="amber"
@@ -346,7 +254,7 @@ export function OperationsHub() {
                 compact
                 icon="checkCircle"
                 title="Nothing is stuck or late"
-                text="No shortage, no blocked work order, nothing waiting for inspection or overdue. New problems appear here first."
+                text="No blocked work order, no purchase order overdue, no challan late back. New problems appear here first."
               />
             ) : (
               <ul className="m-0 flex list-none flex-col p-0">

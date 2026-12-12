@@ -37,7 +37,8 @@ function AreaNav({ areas }: { areas: readonly NavArea[] }) {
   const pathname = usePathname();
   const search = useSearchParams();
   const area = areas.find((candidate) => candidate.id === areaOf(pathname));
-  if (!area || area.items.length === 0) return null;
+  // Settings pages are reached through the settings hub's tiles; its menu group is not a pill row.
+  if (!area || area.items.length === 0 || area.id === "settings") return null;
   const current = currentItem(area, pathname, search);
   return (
     <nav className="area-nav" aria-label={`${area.label} screens`}>

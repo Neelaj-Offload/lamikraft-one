@@ -70,8 +70,8 @@ const ISSUE_VIEW: Record<string, ProductView> = {
   no_unit_weight: "packaging",
 };
 
+/** Where to fix a completeness gap. An inactive category is changed on the product's details (taxonomy is off the menu). */
 export function issueFixHref(productId: string, code: string): Route {
-  if (code === "category_inactive") return "/products/taxonomy" as Route;
   return productViewHref(productId, ISSUE_VIEW[code] ?? "details");
 }
 
