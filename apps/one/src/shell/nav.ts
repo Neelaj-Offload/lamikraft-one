@@ -96,6 +96,7 @@ export const NAV_AREAS: readonly NavArea[] = [
       { label: "Production", icon: "hammer", href: "/operations/production/work-orders", also: ["/operations/production"] },
       { label: "Cut plans", icon: "scissors", href: "/operations/cutting" },
       { label: "Purchasing", icon: "clipboard", href: "/operations/purchasing/orders", also: ["/operations/purchasing"] },
+      { label: "Payables", icon: "wallet", href: "/operations/purchasing/payables" as Route },
       { label: "Challans", icon: "fileCheck", href: "/operations/challans" },
     ],
   },

@@ -3,7 +3,7 @@
 - Requisitions and purchase orders: own/team/branch/company on ``owner_user_id`` (requester / buyer) and ``branch_id``
   (the destination warehouse's branch). Procurement holds company scope, operations and production branch scope.
 - Goods receipts: branch scope through the receiving warehouse (operations post at branch scope).
-- Vendor items and vendor bills: company-only keys.
+- Vendor items, vendor bills and vendor payments: company-only keys.
 Lines are children authorised only through their parent. Every command that names a warehouse also checks the
 warehouse scope (``inventory.policies.require_warehouse``); every command that names a vendor needs the party to be
 visible (``parties.party.read``), so a guessed id is a 404.
@@ -25,6 +25,8 @@ from app.modules.procurement.models import (
     VendorBill,
     VendorBillLine,
     VendorItem,
+    VendorPayment,
+    VendorPaymentAllocation,
 )
 from app.platform.authz.context import ActorContext
 from app.platform.authz.policy import Decision, ParentRef, ResourcePolicy
@@ -37,6 +39,8 @@ BILL_READ = "procurement.vendor_bill.read"
 BILL_CREATE = "procurement.vendor_bill.create"
 VI_READ = "procurement.vendor_item.read"
 VI_MANAGE = "procurement.vendor_item.manage"
+PAYMENT_READ = "procurement.payment.read"
+PAYMENT_CREATE = "procurement.payment.create"
 
 
 def _requisition_rules(_ctx: ActorContext, r: Any) -> Mapping[str, Decision]:
@@ -126,6 +130,23 @@ VENDOR_ITEM_POLICY = ResourcePolicy(
     archived_column=None,
 )
 
+PAYMENT_POLICY = ResourcePolicy(
+    resource_type="procurement.payment",
+    model=VendorPayment,
+    permission_prefix="procurement.payment",
+    business_key_column="payment_number",
+    label=lambda p: p.payment_number,
+    canonical_path=lambda p: f"/operations/purchasing/payables?payment={p.id}",
+    archived_column=None,
+)
+PAYMENT_ALLOCATION_POLICY = ResourcePolicy(
+    resource_type="procurement.payment_allocation",
+    model=VendorPaymentAllocation,
+    permission_prefix="procurement.payment",
+    parent=ParentRef("procurement.payment", "payment_id"),
+    archived_column=None,
+)
+
 POLICIES = [
     REQUISITION_POLICY,
     REQUISITION_LINE_POLICY,
@@ -136,4 +157,6 @@ POLICIES = [
     BILL_POLICY,
     BILL_LINE_POLICY,
     VENDOR_ITEM_POLICY,
+    PAYMENT_POLICY,
+    PAYMENT_ALLOCATION_POLICY,
 ]

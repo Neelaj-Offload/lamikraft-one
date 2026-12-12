@@ -68,3 +68,32 @@ class RequisitionAction(StrEnum):
     REJECT = "reject"
     CANCEL = "cancel"
     CLOSE = "close"
+
+
+class BillPaymentStatus(StrEnum):
+    """From the bill's payment allocations against its total."""
+
+    UNPAID = "unpaid"
+    PART_PAID = "part_paid"
+    PAID = "paid"
+
+
+class PaymentMode(StrEnum):
+    BANK_TRANSFER = "bank_transfer"
+    CHEQUE = "cheque"
+    UPI = "upi"
+    CASH = "cash"
+    OTHER = "other"
+
+
+class PayableStep(StrEnum):
+    """Where a vendor bill (or an advance) stands on the way to being paid."""
+
+    #: recorded, not yet matched and handed off (approved for payment)
+    TO_APPROVE = "to_approve"
+    #: handed off, nothing paid
+    TO_PAY = "to_pay"
+    PART_PAID = "part_paid"
+    PAID = "paid"
+    #: money paid against a purchase order before its bill
+    ADVANCES = "advances"

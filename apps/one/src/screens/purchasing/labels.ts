@@ -51,7 +51,15 @@ const MATCH: Record<string, StatusLook> = {
   amount_mismatch: { label: "Amount mismatch", tone: "ember" },
 };
 
+/** How much of a handed-off vendor bill is paid. */
+const PAYMENT: Record<string, StatusLook> = {
+  unpaid: { label: "Unpaid", tone: "amber" },
+  part_paid: { label: "Part paid", tone: "cobalt" },
+  paid: { label: "Paid", tone: "leaf" },
+};
+
 export const requisitionStatus = (status: string) => look(REQUISITION, status);
+export const paymentStatus = (status: string) => look(PAYMENT, status);
 export const poStatus = (status: string) => look(PURCHASE_ORDER, status);
 export const receiptStatus = (status: string) => look(RECEIPT, status);
 export const matchStatus = (status: string) => look(MATCH, status);

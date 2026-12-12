@@ -221,6 +221,7 @@ EVENTS: tuple[dict, ...] = (
     {'name': 'procurement.goods_receipt.posted', 'version': 1, 'slice': 4, 'fields': ['goods_receipt_id', 'purchase_order_id', 'line_ids']},
     {'name': 'procurement.vendor_bill.mismatch_detected', 'version': 1, 'slice': 4, 'fields': ['vendor_bill_id', 'match_status']},
     {'name': 'procurement.vendor_bill.handed_off', 'version': 1, 'slice': 4, 'fields': ['vendor_bill_id', 'match_status']},
+    {'name': 'procurement.payment.recorded', 'version': 1, 'slice': 7, 'fields': ['payment_id', 'payment_number', 'vendor_party_id', 'vendor_bill_ids', 'purchase_order_ids']},
     {'name': 'production.bom.approved', 'version': 1, 'slice': 4, 'fields': ['bom_id', 'routing_id', 'version_no']},
     {'name': 'production.routing.approved', 'version': 1, 'slice': 4, 'fields': ['bom_id', 'routing_id', 'version_no']},
     {'name': 'production.work_order.released', 'version': 1, 'slice': 4, 'fields': ['work_order_id', 'wo_number', 'caused_by']},

@@ -1,5 +1,5 @@
-"""Procurement events (names and payload fields frozen in docs/architecture/events.md §3.10), the ``PR``/``PO``/``GRN``
-sequences and the ``procurement_policy`` setting. Payloads carry ids, numbers and codes only (never quantities,
+"""Procurement events (names and payload fields frozen in docs/architecture/events.md §3.10), the
+``PR``/``PO``/``GRN``/``VP`` sequences and the ``procurement_policy`` setting. Payloads carry ids, numbers and codes only (never quantities,
 prices or amounts)."""
 
 from __future__ import annotations
@@ -23,6 +23,7 @@ PO_LINE_DATE_CHANGED = "procurement.purchase_order_line.expected_date_changed"
 GRN_POSTED = "procurement.goods_receipt.posted"
 BILL_MISMATCH = "procurement.vendor_bill.mismatch_detected"
 BILL_HANDED_OFF = "procurement.vendor_bill.handed_off"
+PAYMENT_RECORDED = "procurement.payment.recorded"
 
 EMITTED_EVENTS: tuple[str, ...] = (
     REQUISITION_SUBMITTED,
@@ -37,6 +38,7 @@ EMITTED_EVENTS: tuple[str, ...] = (
     GRN_POSTED,
     BILL_MISMATCH,
     BILL_HANDED_OFF,
+    PAYMENT_RECORDED,
 )
 
 #: procurement events that change supply for the shortage state (events.md §3.10: inventory.shortage_refresh);
@@ -67,6 +69,7 @@ SEQUENCES = [
     _seq("procurement.requisition", "Purchase requisition number", "PR"),
     _seq("procurement.purchase_order", "Purchase order number", "PO"),
     _seq("procurement.goods_receipt", "Goods receipt number", "GRN"),
+    _seq("procurement.vendor_payment", "Vendor payment number", "VP"),
 ]
 
 

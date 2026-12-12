@@ -327,6 +327,64 @@ def _validate_brands(uow: UnitOfWork, value: BaseModel) -> None:
         )
 
 
+# ---- billing_entities ---------------------------------------------------------------------------------------
+class BillingEntity(_Value):
+    """A legal entity the company buys and bills as (e.g. Crown for export, Panel Art for domestic). Printed on
+    purchase orders; vendor payments are made from one."""
+
+    #: short code stored on documents (``procurement_purchase_order.billing_entity_code``); never reused
+    code: Annotated[str, Field(pattern=r"^[A-Z][A-Z0-9_]{1,19}$")]
+    #: the short name shown on tabs and lists
+    name: Annotated[str, Field(min_length=1, max_length=80)]
+    legal_name: Annotated[str, Field(min_length=1, max_length=200)]
+    gstin: Gstin = None
+    address_lines: list[Annotated[str, Field(min_length=1, max_length=120)]] = Field(default_factory=list, max_length=6)
+    #: what the entity is used for; informational
+    market: Literal["export", "domestic"] | None = None
+    is_default: bool = False
+
+    @field_validator("address_lines", mode="before")
+    @classmethod
+    def _drop_blank_lines(cls, value: Any) -> Any:
+        if isinstance(value, list):
+            return [v.strip() for v in value if isinstance(v, str) and v.strip()] + [
+                v for v in value if not isinstance(v, str)
+            ]
+        return value
+
+
+class BillingEntities(_Value):
+    """Empty means the company buys as itself (no entity on purchase orders). Otherwise exactly one is the
+    default, used when a purchase order names none."""
+
+    entities: list[BillingEntity] = Field(default_factory=list, max_length=10)
+
+    @model_validator(mode="after")
+    def _codes_and_default(self) -> BillingEntities:
+        codes = [e.code for e in self.entities]
+        if len(codes) != len(set(codes)):
+            raise ValueError("billing entity codes must be unique")
+        defaults = sum(1 for e in self.entities if e.is_default)
+        if self.entities and defaults != 1:
+            raise ValueError("exactly one billing entity must be the default")
+        return self
+
+    def by_code(self, code: str | None) -> BillingEntity | None:
+        return next((e for e in self.entities if e.code == code), None)
+
+    def default(self) -> BillingEntity | None:
+        return next((e for e in self.entities if e.is_default), None)
+
+
+def read_billing_entities(uow: UnitOfWork) -> BillingEntities:
+    """The company's billing entities (unredacted; no restricted fields)."""
+    from app.platform.org.service import stored_or_default
+
+    value = stored_or_default(uow, "billing_entities")
+    assert isinstance(value, BillingEntities)  # noqa: S101 - the registered model
+    return value
+
+
 # ---- security_policy (identity reads it at sign-in) ----------------------------------------------------------
 class SecurityPolicy(_Value):
     #: privileged: members holding identity/org/audit/system administration keys must use MFA at sign-in;
@@ -385,6 +443,13 @@ BUILTIN_SETTINGS: tuple[SettingDef, ...] = (
         read_permission="org.settings.read",
         manage_permission="org.settings.manage",
         validate=_validate_brands,
+    ),
+    SettingDef(
+        key="billing_entities",
+        model=BillingEntities,
+        description="Legal entities the company buys and pays as (code, legal name, GSTIN, address, default)",
+        read_permission="org.settings.read",
+        manage_permission="org.settings.manage",
     ),
     SettingDef(
         key="security_policy",

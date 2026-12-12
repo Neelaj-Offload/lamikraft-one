@@ -24,7 +24,7 @@ from app.modules.procurement.common import ZERO, cap, invalid, money4, party_bri
 from app.modules.procurement.enums import MatchStatus, VendorBillStatus
 from app.modules.procurement.events import ProcurementPolicy
 from app.modules.procurement.models import PurchaseOrder, PurchaseOrderLine, VendorBill, VendorBillLine
-from app.modules.procurement.policies import BILL_CREATE, BILL_READ
+from app.modules.procurement.policies import BILL_CREATE, BILL_READ, PAYMENT_CREATE
 from app.modules.procurement.purchase_orders import lines_of
 from app.modules.procurement.schemas import BillCreate, BillLineRead, BillRead, DocLink, MatchException
 from app.platform.uow import UnitOfWork
@@ -254,7 +254,10 @@ def read(uow: UnitOfWork, bill: VendorBill) -> BillRead:
     products = product_briefs(uow, [pls[ln.po_line_id].product_id for ln in lines])
     po = uow.session.get(PurchaseOrder, bill.purchase_order_id)
     assert po is not None
+    from app.modules.procurement.payments import bill_payments
+
     can = uow.actor.can(BILL_CREATE)
+    can_pay = uow.actor.can(PAYMENT_CREATE)
     open_ = bill.status not in (B.HANDED_OFF.value, B.CANCELLED.value)
     return BillRead(
         id=bill.id,
@@ -291,10 +294,20 @@ def read(uow: UnitOfWork, bill: VendorBill) -> BillRead:
             )
             for ln in lines
         ],
+        payment_status=bill.payment_status,  # type: ignore[arg-type]
+        paid_amount=money4(bill.paid_amount),
+        outstanding_amount=money4(Decimal(bill.total_amount) - Decimal(bill.paid_amount)),
+        payments=bill_payments(uow, bill.id),
         capabilities={
             "match": cap(can and open_, "invalid_status" if can else "permission_denied"),
             "hand_off": cap(
                 can and bill.status == B.MATCHED.value, "bill_not_matched" if can else "permission_denied"
+            ),
+            "record_payment": cap(
+                can_pay and bill.status == B.HANDED_OFF.value and bill.payment_status != "paid",
+                ("bill_not_approved" if bill.status != B.HANDED_OFF.value else "paid")
+                if can_pay
+                else "permission_denied",
             ),
         },
         version=bill.version,

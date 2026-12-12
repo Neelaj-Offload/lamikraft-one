@@ -18,13 +18,19 @@ from app.modules.inventory.commands import idempotent
 from app.modules.procurement import (
     factory,
     matching,
+    payments,
     purchase_orders,
     receiving,
     requisitions,
     service,
     vendor_items,
 )
-from app.modules.procurement.enums import GoodsReceiptStatus, PurchaseOrderStatus, RequisitionStatus
+from app.modules.procurement.enums import (
+    GoodsReceiptStatus,
+    PayableStep,
+    PurchaseOrderStatus,
+    RequisitionStatus,
+)
 from app.modules.procurement.schemas import (
     BillCreate,
     BillRead,
@@ -34,8 +40,11 @@ from app.modules.procurement.schemas import (
     GrnDetail,
     GrnSummary,
     LineCancel,
+    PayablesPage,
     PoCreate,
     PoDetail,
+    PoEntityTotals,
+    PoLineDetails,
     PoSummary,
     PoTransition,
     PoUpdate,
@@ -45,6 +54,8 @@ from app.modules.procurement.schemas import (
     RequisitionSummary,
     VendorItemIn,
     VendorItemRead,
+    VendorPaymentCreate,
+    VendorPaymentRead,
     Versioned,
 )
 from app.platform.uow import UnitOfWork
@@ -54,6 +65,7 @@ REPLAYED = "Idempotent-Replayed"
 Limit = Annotated[int, Query(ge=1, le=MAX_LIMIT)]
 Offset = Annotated[int, Query(ge=0)]
 Search = Annotated[str | None, Query(max_length=200)]
+EntityCode = Annotated[str | None, Query(pattern=r"^[A-Z][A-Z0-9_]{1,19}$")]
 PR_READ, PO_READ, GRN_READ = (
     "procurement.requisition.read",
     "procurement.purchase_order.read",
@@ -206,9 +218,11 @@ def list_purchase_orders(
     vendor_party_id: uuid.UUID | None = None,
     overdue: bool = False,
     q: Search = None,
+    billing_entity_code: EntityCode = None,
     limit: Limit = 50,
     offset: Offset = 0,
 ) -> Page[PoSummary]:
+    """Newest first; ``billing_entity_code`` narrows to one billing entity (the list's entity tabs)."""
     with UnitOfWork(actor) as uow:
         return purchase_orders.list_purchase_orders(
             uow,
@@ -216,8 +230,28 @@ def list_purchase_orders(
             vendor_party_id=vendor_party_id,
             overdue_only=overdue,
             q=q,
+            billing_entity_code=billing_entity_code,
             limit=limit,
             offset=offset,
+        )
+
+
+@router.get("/purchase-orders/entity-totals", openapi_extra=requires(PO_READ))
+def get_purchase_order_entity_totals(
+    actor: Actor,
+    status: Annotated[list[PurchaseOrderStatus] | None, Query()] = None,
+    vendor_party_id: uuid.UUID | None = None,
+    overdue: bool = False,
+    q: Search = None,
+) -> PoEntityTotals:
+    """Count and per-currency totals per billing entity and for All, under the same filters as the list."""
+    with UnitOfWork(actor) as uow:
+        return purchase_orders.entity_totals(
+            uow,
+            status=[s.value for s in status or []] or None,
+            vendor_party_id=vendor_party_id,
+            overdue_only=overdue,
+            q=q,
         )
 
 
@@ -315,6 +349,31 @@ def change_expected_date(
         body,
         lambda uow: purchase_orders.detail(
             uow, purchase_orders.change_expected_date(uow, po_id, line_id, body)
+        ),
+        PoDetail,
+    )
+
+
+@router.patch(
+    "/purchase-orders/{po_id}/lines/{line_id}",
+    openapi_extra=requires("procurement.purchase_order.update"),
+)
+def update_purchase_order_line(
+    actor: Actor,
+    po_id: uuid.UUID,
+    line_id: uuid.UUID,
+    body: PoLineDetails,
+    response: Response,
+    idempotency_key: IdempotencyKeyHeader = None,
+) -> PoDetail:
+    """Draft only: the line's description and photo (a field left out is kept; ``null`` clears it)."""
+    return _run(
+        actor,
+        response,
+        f"procurement.purchase_order.line_details:{line_id}",
+        body,
+        lambda uow: purchase_orders.detail(
+            uow, purchase_orders.update_line_details(uow, po_id, line_id, body)
         ),
         PoDetail,
     )
@@ -493,6 +552,50 @@ def hand_off_vendor_bill(
         lambda uow: matching.read(uow, matching.hand_off(uow, bill_id, body.expected_version)),
         BillRead,
     )
+
+
+# ---- vendor payments and payables ------------------------------------------------------------------------------------------
+@router.post("/vendor-payments", status_code=201, openapi_extra=requires("procurement.payment.create"))
+def record_vendor_payment(
+    actor: Actor, body: VendorPaymentCreate, response: Response, idempotency_key: IdempotencyKeyHeader = None
+) -> VendorPaymentRead:
+    """Record money paid to a vendor, split over handed-off bills and advances on purchase orders."""
+    return _run(
+        actor,
+        response,
+        f"procurement.payment.create:{body.vendor_party_id}",
+        body,
+        lambda uow: payments.read_payment(uow, payments.record_payment(uow, body)),
+        VendorPaymentRead,
+    )
+
+
+@router.get("/vendor-payments/{payment_id}", openapi_extra=requires("procurement.payment.read"))
+def get_vendor_payment(actor: Actor, payment_id: uuid.UUID) -> VendorPaymentRead:
+    with UnitOfWork(actor) as uow:
+        return payments.get_payment(uow, payment_id)
+
+
+@router.get("/payables", openapi_extra=requires("procurement.payment.read"))
+def list_payables(
+    actor: Actor,
+    step: PayableStep = PayableStep.TO_PAY,
+    billing_entity_code: EntityCode = None,
+    vendor_party_id: uuid.UUID | None = None,
+    limit: Limit = 50,
+    offset: Offset = 0,
+) -> PayablesPage:
+    """Vendor bills by step (to approve, to pay with age, part paid, paid) and advances, with every step's count
+    and per-currency totals under the same entity and vendor filters."""
+    with UnitOfWork(actor) as uow:
+        return payments.payables(
+            uow,
+            step=step,
+            billing_entity_code=billing_entity_code,
+            vendor_party_id=vendor_party_id,
+            limit=limit,
+            offset=offset,
+        )
 
 
 __all__ = ["router", "service"]

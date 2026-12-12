@@ -52,7 +52,7 @@ def test_enum_checks_match_the_strenums(db: None) -> None:
 @pytest.mark.db
 def test_tables_force_rls_and_numbers_are_immutable(db: None) -> None:
     tables = {t.name for t in Base.metadata.sorted_tables if t.name.startswith(PREFIXES)}
-    assert len(tables) == 15
+    assert len(tables) == 17  # + procurement_vendor_payment and its allocations (December 2026, L4)
     with UnitOfWork(ActorContext.system(None)) as uow:
         policies = set(uow.session.execute(text("SELECT tablename FROM pg_policies WHERE policyname = 'tenant_isolation'")).scalars())
         forced = set(uow.session.execute(text("SELECT relname FROM pg_class WHERE relforcerowsecurity")).scalars())

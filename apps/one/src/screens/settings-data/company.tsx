@@ -22,6 +22,7 @@ const LABEL: Record<string, string> = {
   document_terms: "Document terms",
   quote_defaults: "Quotation defaults",
   brands: "Brands",
+  billing_entities: "Billing entities",
   security_policy: "Sign-in policy",
   challan_defaults: "Challan defaults",
   e_invoice: "E-invoice",
@@ -33,7 +34,7 @@ const LABEL: Record<string, string> = {
 };
 
 /** The settings people open most come first; the rest follow in the order the server lists them. */
-const ORDER = ["company_identity", "bank_details", "document_terms", "quote_defaults", "brands", "challan_defaults", "security_policy"];
+const ORDER = ["company_identity", "bank_details", "document_terms", "quote_defaults", "brands", "billing_entities", "challan_defaults", "security_policy"];
 const rank = (key: string) => {
   const index = ORDER.indexOf(key);
   return index === -1 ? ORDER.length : index;
@@ -45,6 +46,7 @@ const LEAD: Record<string, string> = {
   document_terms: "The terms printed on quotations and challans, and the footer under every document.",
   quote_defaults: "What a new quotation starts with before anyone changes it.",
   brands: "The brand letters that appear in document numbers and headers.",
+  billing_entities: "The companies you buy and pay as. Each purchase order is placed as one of them and prints its name, GSTIN and address.",
   security_policy: "Who must use two-step sign-in.",
 };
 
@@ -55,6 +57,15 @@ const labelOf = (setting: Pick<SettingRead, "key">) => LABEL[setting.key] ?? ent
 /** A branch-scoped setting shares its key with the company one, so the branch is part of its view id. */
 const idOf = (setting: Pick<SettingRead, "key" | "branch_id">) => (setting.branch_id ? `${setting.key}@${setting.branch_id}` : setting.key);
 const viewHref = (id: string) => asRoute(`/settings/company?view=${encodeURIComponent(id)}`);
+
+/** The shared labels name a bank account's default flag; for billing entities the words differ. */
+function relabel(key: string, rows: FlatValue[]): FlatValue[] {
+  if (key !== "billing_entities") return rows;
+  return rows.map((row) => ({
+    ...row,
+    term: row.term.replace(/^Entities (\d+)/, "Entity $1").replace("Default account", "Default entity").replace("Market", "Used for"),
+  }));
+}
 
 interface ValueGroup {
   title: string | null;
@@ -137,7 +148,7 @@ function Versions({ setting }: { setting: SettingRead }) {
 function SettingView({ setting }: { setting: SettingRead }) {
   const [editing, setEditing] = useState(false);
   const title = labelOf(setting);
-  const rows = flattenValue(setting.value, setting.redacted_fields);
+  const rows = relabel(setting.key, flattenValue(setting.value, setting.redacted_fields));
   const missing = new Set(setting.not_configured_fields);
   const groups = groupRows(rows);
   const canUpdate = setting.capabilities.update?.allowed === true;

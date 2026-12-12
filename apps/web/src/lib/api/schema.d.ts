@@ -6350,6 +6350,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/procurement/payables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Payables
+         * @description Vendor bills by step (to approve, to pay with age, part paid, paid) and advances, with every step's count
+         *     and per-currency totals under the same entity and vendor filters.
+         */
+        get: operations["procurement_list_payables"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/procurement/purchase-orders": {
         parameters: {
             query?: never;
@@ -6357,11 +6378,34 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Purchase Orders */
+        /**
+         * List Purchase Orders
+         * @description Newest first; ``billing_entity_code`` narrows to one billing entity (the list's entity tabs).
+         */
         get: operations["procurement_list_purchase_orders"];
         put?: never;
         /** Create Purchase Order */
         post: operations["procurement_create_purchase_order"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/procurement/purchase-orders/entity-totals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Purchase Order Entity Totals
+         * @description Count and per-currency totals per billing entity and for All, under the same filters as the list.
+         */
+        get: operations["procurement_get_purchase_order_entity_totals"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6425,6 +6469,26 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/procurement/purchase-orders/{po_id}/lines/{line_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Purchase Order Line
+         * @description Draft only: the line's description and photo (a field left out is kept; ``null`` clears it).
+         */
+        patch: operations["procurement_update_purchase_order_line"];
         trace?: never;
     };
     "/api/v1/procurement/purchase-orders/{po_id}/lines/{line_id}/cancel": {
@@ -6653,6 +6717,43 @@ export interface paths {
          * @description Create a vendor item, or a new version superseding the active one for the same vendor and product.
          */
         post: operations["procurement_save_vendor_item"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/procurement/vendor-payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record Vendor Payment
+         * @description Record money paid to a vendor, split over handed-off bills and advances on purchase orders.
+         */
+        post: operations["procurement_record_vendor_payment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/procurement/vendor-payments/{payment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Vendor Payment */
+        get: operations["procurement_get_vendor_payment"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -10294,6 +10395,35 @@ export interface components {
             /** Items */
             items: components["schemas"]["BillRead"][];
         };
+        /** BillPaymentRead */
+        BillPaymentRead: {
+            /**
+             * Amount
+             * @example 5760.00
+             */
+            amount: string;
+            mode: components["schemas"]["PaymentMode"];
+            /**
+             * Payment Date
+             * Format: date
+             */
+            payment_date: string;
+            /**
+             * Payment Id
+             * Format: uuid
+             */
+            payment_id: string;
+            /** Payment Number */
+            payment_number: string;
+            /** Reference */
+            reference: string | null;
+        };
+        /**
+         * BillPaymentStatus
+         * @description From the bill's payment allocations against its total.
+         * @enum {string}
+         */
+        BillPaymentStatus: "unpaid" | "part_paid" | "paid";
         /** BillRead */
         BillRead: {
             /**
@@ -10330,6 +10460,19 @@ export interface components {
             matched_at: string | null;
             /** Notes */
             notes: string | null;
+            /**
+             * Outstanding Amount
+             * @example 5760.00
+             */
+            outstanding_amount: string;
+            /**
+             * Paid Amount
+             * @example 5760.00
+             */
+            paid_amount: string;
+            payment_status: components["schemas"]["BillPaymentStatus"];
+            /** Payments */
+            payments?: components["schemas"]["BillPaymentRead"][] | null;
             purchase_order: components["schemas"]["DocLink"];
             status: components["schemas"]["VendorBillStatus"];
             /**
@@ -10350,6 +10493,33 @@ export interface components {
             vendor: components["schemas"]["PartyBrief"];
             /** Version */
             version: number;
+        };
+        /** BillingEntityBrief */
+        BillingEntityBrief: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * BillingEntityRead
+         * @description As printed on the purchase order (read from the ``billing_entities`` setting).
+         */
+        BillingEntityRead: {
+            /** Address Lines */
+            address_lines: string[];
+            /** Code */
+            code: string;
+            /** Configured */
+            configured: boolean;
+            /** Gstin */
+            gstin: string | null;
+            /** Legal Name */
+            legal_name: string | null;
+            /** Market */
+            market: string | null;
+            /** Name */
+            name: string;
         };
         /** BinCreate */
         BinCreate: {
@@ -12643,6 +12813,8 @@ export interface components {
         };
         /** ConvertToPo */
         ConvertToPo: {
+            /** Billing Entity Code */
+            billing_entity_code?: string | null;
             /** Expected Version */
             expected_version: number;
             /** Line Ids */
@@ -13071,6 +13243,16 @@ export interface components {
             name: string;
             /** Symbol */
             symbol: string;
+        };
+        /** CurrencyTotal */
+        CurrencyTotal: {
+            /**
+             * Amount
+             * @example 5760.00
+             */
+            amount: string;
+            /** Currency */
+            currency: string;
         };
         /** CursorPage[AuditEntryRead] */
         CursorPage_AuditEntryRead_: {
@@ -14468,6 +14650,14 @@ export interface components {
          * @enum {string}
          */
         EnrolmentStatus: "pending" | "used" | "expired" | "cancelled";
+        /** EntityTotals */
+        EntityTotals: {
+            billing_entity: components["schemas"]["BillingEntityBrief"] | null;
+            /** Count */
+            count: number;
+            /** Totals */
+            totals: components["schemas"]["CurrencyTotal"][];
+        };
         /** ErrorCard */
         ErrorCard: {
             /** Code */
@@ -17075,6 +17265,21 @@ export interface components {
             net_kg?: string | null;
             /** Reason */
             reason: string;
+        };
+        /** LinePhoto */
+        LinePhoto: {
+            /**
+             * File Id
+             * Format: uuid
+             */
+            file_id: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "line" | "product";
+            /** Url */
+            url: string;
         };
         /** LineReserveOutcome */
         LineReserveOutcome: {
@@ -20264,6 +20469,118 @@ export interface components {
             /** Email */
             email: string;
         };
+        /**
+         * PayableRow
+         * @description A vendor bill on its way to being paid, or (step ``advances``) an advance paid against a purchase order.
+         */
+        PayableRow: {
+            /** Age Days */
+            age_days: number | null;
+            /** Bill Date */
+            bill_date: string | null;
+            /** Bill Number */
+            bill_number: string | null;
+            bill_status: components["schemas"]["VendorBillStatus"] | null;
+            billing_entity: components["schemas"]["BillingEntityBrief"] | null;
+            /** Capabilities */
+            capabilities: {
+                [key: string]: components["schemas"]["Capability"];
+            };
+            /** Currency */
+            currency: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "bill" | "advance";
+            /** Last Payment Date */
+            last_payment_date: string | null;
+            /** Last Payment Number */
+            last_payment_number: string | null;
+            match_status: components["schemas"]["MatchStatus"] | null;
+            /**
+             * Outstanding Amount
+             * @example 5760.00
+             */
+            outstanding_amount: string;
+            /**
+             * Paid Amount
+             * @example 5760.00
+             */
+            paid_amount: string;
+            /** Path */
+            path: string;
+            payment_status: components["schemas"]["BillPaymentStatus"] | null;
+            purchase_order: components["schemas"]["DocLink"];
+            step: components["schemas"]["PayableStep"];
+            /**
+             * Total Amount
+             * @example 5760.00
+             */
+            total_amount: string;
+            vendor: components["schemas"]["PartyBrief"];
+            /** Version */
+            version: number | null;
+        };
+        /**
+         * PayableStep
+         * @description Where a vendor bill (or an advance) stands on the way to being paid.
+         * @enum {string}
+         */
+        PayableStep: "to_approve" | "to_pay" | "part_paid" | "paid" | "advances";
+        /** PayablesPage */
+        PayablesPage: {
+            /** Items */
+            items: components["schemas"]["PayableRow"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Steps */
+            steps: components["schemas"]["StepSummary"][];
+            /** Total */
+            total: number;
+        };
+        /**
+         * PaymentAllocationIn
+         * @description Exactly one target: a handed-off vendor bill, or a purchase order for an advance.
+         */
+        PaymentAllocationIn: {
+            /**
+             * Amount
+             * @example 5760.00
+             */
+            amount: string;
+            /** Purchase Order Id */
+            purchase_order_id?: string | null;
+            /** Vendor Bill Id */
+            vendor_bill_id?: string | null;
+        };
+        /** PaymentAllocationRead */
+        PaymentAllocationRead: {
+            /**
+             * Amount
+             * @example 5760.00
+             */
+            amount: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            purchase_order: components["schemas"]["DocLink"] | null;
+            vendor_bill: components["schemas"]["DocLink"] | null;
+        };
+        /**
+         * PaymentMode
+         * @enum {string}
+         */
+        PaymentMode: "bank_transfer" | "cheque" | "upi" | "cash" | "other";
         /** PermissionCatalogue */
         PermissionCatalogue: {
             /** Items */
@@ -20986,8 +21303,13 @@ export interface components {
             notes?: string | null;
             settings?: components["schemas"]["PlanSettingsIn"] | null;
         };
-        /** PoCreate */
+        /**
+         * PoCreate
+         * @description The order date is never sent: it is the company's business date when the order is created.
+         */
         PoCreate: {
+            /** Billing Entity Code */
+            billing_entity_code?: string | null;
             /** Currency */
             currency?: string | null;
             /** Lines */
@@ -21009,11 +21331,15 @@ export interface components {
         };
         /** PoDetail */
         PoDetail: {
+            /** Advance Paid Amount */
+            advance_paid_amount?: string | null;
             /** Allowed Transitions */
             allowed_transitions: components["schemas"]["PoTransitionAction"][];
             /** Approved At */
             approved_at: string | null;
             approved_by: components["schemas"]["UserBrief"] | null;
+            billing_entity?: components["schemas"]["BillingEntityBrief"] | null;
+            billing_entity_detail?: components["schemas"]["BillingEntityRead"] | null;
             /** Bills */
             bills: components["schemas"]["DocLink"][];
             /** Cancelled At */
@@ -21074,12 +21400,37 @@ export interface components {
             version: number;
             warehouse: components["schemas"]["WarehouseBrief"];
         };
+        /**
+         * PoEntityTotals
+         * @description The purchase-order list's tabs: one per billing entity (configured ones first, even when empty) and All.
+         */
+        PoEntityTotals: {
+            all: components["schemas"]["EntityTotals"];
+            /** Entities */
+            entities: components["schemas"]["EntityTotals"][];
+        };
+        /**
+         * PoLineDetails
+         * @description A draft line's description and photo. A field left out is kept; ``null`` clears it.
+         */
+        PoLineDetails: {
+            /** Description */
+            description?: string | null;
+            /** Expected Version */
+            expected_version: number;
+            /** Photo File Id */
+            photo_file_id?: string | null;
+        };
         /** PoLineIn */
         PoLineIn: {
+            /** Description */
+            description?: string | null;
             /** Expected Date */
             expected_date?: string | null;
             /** Over Receipt Tolerance Pct */
             over_receipt_tolerance_pct?: string | null;
+            /** Photo File Id */
+            photo_file_id?: string | null;
             /** Price Override Reason */
             price_override_reason?: string | null;
             /**
@@ -21101,6 +21452,8 @@ export interface components {
         };
         /** PoLineRead */
         PoLineRead: {
+            /** Description */
+            description?: string | null;
             /**
              * Expected Date
              * Format: date
@@ -21127,6 +21480,7 @@ export interface components {
              * @example 5760.00
              */
             over_receipt_tolerance_pct: string;
+            photo?: components["schemas"]["LinePhoto"] | null;
             /** Price Override Reason */
             price_override_reason: string | null;
             product: components["schemas"]["ProductBrief"];
@@ -21194,6 +21548,7 @@ export interface components {
         };
         /** PoSummary */
         PoSummary: {
+            billing_entity?: components["schemas"]["BillingEntityBrief"] | null;
             /** Currency */
             currency: string;
             /**
@@ -21246,6 +21601,8 @@ export interface components {
          * @description Draft edits replace the lines; header fields are optional.
          */
         PoUpdate: {
+            /** Billing Entity Code */
+            billing_entity_code?: string | null;
             /** Expected Version */
             expected_version: number;
             /** Lines */
@@ -27015,6 +27372,14 @@ export interface components {
             /** Seq */
             seq: number;
         };
+        /** StepSummary */
+        StepSummary: {
+            /** Count */
+            count: number;
+            step: components["schemas"]["PayableStep"];
+            /** Totals */
+            totals: components["schemas"]["CurrencyTotal"][];
+        };
         /** StockAttributesRead */
         StockAttributesRead: {
             /** Hsn Sac */
@@ -28455,6 +28820,67 @@ export interface components {
             vendor_code: string | null;
             /** Version */
             version: number;
+        };
+        /** VendorPaymentCreate */
+        VendorPaymentCreate: {
+            /** Allocations */
+            allocations: components["schemas"]["PaymentAllocationIn"][];
+            /**
+             * Amount
+             * @example 5760.00
+             */
+            amount: string;
+            /** Billing Entity Code */
+            billing_entity_code?: string | null;
+            mode: components["schemas"]["PaymentMode"];
+            /** Note */
+            note?: string | null;
+            /** Payment Date */
+            payment_date?: string | null;
+            /** Reference */
+            reference?: string | null;
+            /**
+             * Vendor Party Id
+             * Format: uuid
+             */
+            vendor_party_id: string;
+        };
+        /** VendorPaymentRead */
+        VendorPaymentRead: {
+            /** Allocations */
+            allocations: components["schemas"]["PaymentAllocationRead"][];
+            /**
+             * Amount
+             * @example 5760.00
+             */
+            amount: string;
+            billing_entity: components["schemas"]["BillingEntityBrief"] | null;
+            /** Currency */
+            currency: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            mode: components["schemas"]["PaymentMode"];
+            /** Note */
+            note: string | null;
+            /**
+             * Payment Date
+             * Format: date
+             */
+            payment_date: string;
+            /** Payment Number */
+            payment_number: string;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+            recorded_by: components["schemas"]["UserBrief"] | null;
+            /** Reference */
+            reference: string | null;
+            vendor: components["schemas"]["PartyBrief"];
         };
         /** VerificationRead */
         VerificationRead: {
@@ -42225,6 +42651,41 @@ export interface operations {
             };
         };
     };
+    procurement_list_payables: {
+        parameters: {
+            query?: {
+                step?: components["schemas"]["PayableStep"];
+                billing_entity_code?: string | null;
+                vendor_party_id?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayablesPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     procurement_list_purchase_orders: {
         parameters: {
             query?: {
@@ -42232,6 +42693,7 @@ export interface operations {
                 vendor_party_id?: string | null;
                 overdue?: boolean;
                 q?: string | null;
+                billing_entity_code?: string | null;
                 limit?: number;
                 offset?: number;
             };
@@ -42283,6 +42745,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PoDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    procurement_get_purchase_order_entity_totals: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["PurchaseOrderStatus"][] | null;
+                vendor_party_id?: string | null;
+                overdue?: boolean;
+                q?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PoEntityTotals"];
                 };
             };
             /** @description Validation Error */
@@ -42413,6 +42909,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BillList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    procurement_update_purchase_order_line: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                po_id: string;
+                line_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PoLineDetails"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PoDetail"];
                 };
             };
             /** @description Validation Error */
@@ -42908,6 +43442,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VendorItemRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    procurement_record_vendor_payment: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VendorPaymentCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorPaymentRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    procurement_get_vendor_payment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                payment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorPaymentRead"];
                 };
             };
             /** @description Validation Error */

@@ -12,7 +12,9 @@
 - ``procurement_goods_receipt`` (``GRN-YYYY-NNNN``): partial receipts per PO line; posting moves stock from the
   supplier location into QC hold (QC-required products) or stock through the inventory posting service.
 - ``procurement_vendor_bill`` (+ lines): three-way match against the PO and accepted receipts; a matched bill is
-  handed off to finance as an event (Slice 4).
+  handed off to finance as an event (Slice 4). Its ``paid_amount`` / ``payment_status`` follow its payment allocations.
+- ``procurement_vendor_payment`` (``VP-YYYY-NNNN``) + allocations: money paid to a vendor from a billing entity,
+  allocated to handed-off bills or, as an advance, to a purchase order (December 2026 scope, L4).
 """
 
 from __future__ import annotations
@@ -43,8 +45,10 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db.base import Base, BranchMixin, TenantEntity, VersionMixin
 from app.modules.procurement.enums import (
+    BillPaymentStatus,
     GoodsReceiptStatus,
     MatchStatus,
+    PaymentMode,
     PurchaseOrderStatus,
     RequisitionStatus,
     VendorBillStatus,
@@ -181,6 +185,8 @@ class PurchaseOrder(TenantEntity, VersionMixin, BranchMixin, Base):
     warehouse_id: Mapped[uuid.UUID] = _fk("inventory_warehouse.id")
     owner_user_id: Mapped[uuid.UUID] = _user_fk(nullable=False)
     requisition_id: Mapped[uuid.UUID | None] = _fk("procurement_requisition.id", nullable=True)
+    #: the legal entity the order is placed as (``billing_entities`` setting); NULL when the company has none
+    billing_entity_code: Mapped[str | None] = mapped_column(String(20), nullable=True)
     status: Mapped[str] = mapped_column(
         String(20), nullable=False, default="draft", info={"enum": PurchaseOrderStatus}
     )
@@ -206,6 +212,7 @@ class PurchaseOrder(TenantEntity, VersionMixin, BranchMixin, Base):
         UniqueConstraint("company_id", "po_number", name="uq_procurement_purchase_order_number"),
         Index("ix_procurement_purchase_order_status", "company_id", "status"),
         Index("ix_procurement_purchase_order_vendor", "company_id", "vendor_party_id"),
+        Index("ix_procurement_purchase_order_entity", "company_id", "billing_entity_code"),
         CheckConstraint("po_number ~ '^PO-[0-9]{4}-[0-9]{4,}$'", name="po_number_format"),
         CheckConstraint(f"currency IN {_CURRENCIES}", name="currency_enabled"),
         CheckConstraint("total_amount >= 0", name="total_non_negative"),
@@ -255,9 +262,14 @@ class PurchaseOrderLine(TenantEntity, VersionMixin, Base):
     )
     #: stamp of the overdue sweep (cleared when the expected date moves)
     overdue_notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: what the vendor should make or send, in the buyer's words (printed on the PO)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    #: one optional photo (``platform/files``); the product's primary image stands in when absent
+    photo_file_id: Mapped[uuid.UUID | None] = _fk("file_object.id", nullable=True)
 
     __table_args__ = (
         UniqueConstraint("purchase_order_id", "line_no", name="uq_procurement_purchase_order_line_no"),
+        CheckConstraint("description IS NULL OR length(description) <= 4000", name="description_length"),
         Index("ix_procurement_purchase_order_line_product", "company_id", "product_id"),
         CheckConstraint("quantity > 0", name="quantity_positive"),
         CheckConstraint("unit_price >= 0", name="price_non_negative"),
@@ -352,11 +364,18 @@ class VendorBill(TenantEntity, VersionMixin, Base):
     handed_off_by: Mapped[uuid.UUID | None] = _user_fk()
     accounting_ref: Mapped[str | None] = mapped_column(String(120), nullable=True)
     notes: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    #: sum of the payment allocations to this bill; ``payment_status`` follows it against ``total_amount``
+    paid_amount: Mapped[Decimal] = _money(default=Decimal(0))
+    payment_status: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="unpaid", info={"enum": BillPaymentStatus}
+    )
 
     __table_args__ = (
         UniqueConstraint(
             "company_id", "vendor_party_id", "bill_number", name="uq_procurement_vendor_bill_number"
         ),
+        Index("ix_procurement_vendor_bill_payment", "company_id", "payment_status"),
+        CheckConstraint("paid_amount >= 0 AND paid_amount <= total_amount", name="paid_within_total"),
         Index("ix_procurement_vendor_bill_po", "company_id", "purchase_order_id"),
         CheckConstraint(f"currency IN {_CURRENCIES}", name="currency_enabled"),
         CheckConstraint(
@@ -386,4 +405,50 @@ class VendorBillLine(TenantEntity, Base):
         UniqueConstraint("vendor_bill_id", "line_no", name="uq_procurement_vendor_bill_line_no"),
         CheckConstraint("quantity > 0", name="quantity_positive"),
         CheckConstraint("unit_price >= 0 AND line_amount >= 0", name="amounts_non_negative"),
+    )
+
+
+class VendorPayment(TenantEntity, Base):
+    """Money paid to a vendor (recorded, never edited). ``amount`` equals the sum of its allocations."""
+
+    __tablename__ = "procurement_vendor_payment"
+    __append_only__ = True
+
+    payment_number: Mapped[str] = mapped_column(String(20), nullable=False)
+    vendor_party_id: Mapped[uuid.UUID] = _fk("parties_party.id")
+    billing_entity_code: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    payment_date: Mapped[date] = mapped_column(Date, nullable=False)
+    amount: Mapped[Decimal] = _money()
+    currency: Mapped[str] = mapped_column(CHAR(3), nullable=False)
+    mode: Mapped[str] = mapped_column(String(20), nullable=False, info={"enum": PaymentMode})
+    reference: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    note: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+
+    __table_args__ = (
+        UniqueConstraint("company_id", "payment_number", name="uq_procurement_vendor_payment_number"),
+        Index("ix_procurement_vendor_payment_vendor", "company_id", "vendor_party_id"),
+        CheckConstraint("payment_number ~ '^VP-[0-9]{4}-[0-9]{4,}$'", name="payment_number_format"),
+        CheckConstraint(f"currency IN {_CURRENCIES}", name="currency_enabled"),
+        CheckConstraint("amount > 0", name="amount_positive"),
+    )
+
+
+class VendorPaymentAllocation(TenantEntity, Base):
+    """Part of a payment applied to one vendor bill, or to a purchase order as an advance (exactly one)."""
+
+    __tablename__ = "procurement_vendor_payment_allocation"
+    __append_only__ = True
+
+    payment_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("procurement_vendor_payment.id", ondelete="CASCADE"), nullable=False
+    )
+    vendor_bill_id: Mapped[uuid.UUID | None] = _fk("procurement_vendor_bill.id", nullable=True)
+    purchase_order_id: Mapped[uuid.UUID | None] = _fk("procurement_purchase_order.id", nullable=True)
+    amount: Mapped[Decimal] = _money()
+
+    __table_args__ = (
+        Index("ix_procurement_vendor_payment_allocation_bill", "company_id", "vendor_bill_id"),
+        Index("ix_procurement_vendor_payment_allocation_po", "company_id", "purchase_order_id"),
+        CheckConstraint("amount > 0", name="amount_positive"),
+        CheckConstraint("(vendor_bill_id IS NULL) <> (purchase_order_id IS NULL)", name="one_target"),
     )

@@ -2,6 +2,7 @@
 
 import type { Route } from "next";
 import type { CSSProperties, ReactNode } from "react";
+import { useSession } from "@/lib/session/context";
 import { riseIndex } from "~/lib/motion";
 import { Page } from "~/shell/page";
 import { ErrorBlock, LoadingBlock } from "~/shell/states";
@@ -22,10 +23,12 @@ export function StatusBadge({ look, size }: { look: StatusLook; size?: "sm" }) {
 }
 
 /**
- * Purchasing is one item in the menu and three lists: what is asked for, what is ordered, what
- * arrived. This switch moves between them and reads in the order the work happens.
+ * Purchasing is one item in the menu and its lists: what is asked for, what is ordered, what
+ * arrived and, for those who handle payments, what is owed. This switch moves between them and
+ * reads in the order the work happens.
  */
-export function PurchasingSwitch({ current }: { current: "requisitions" | "orders" | "receipts" }) {
+export function PurchasingSwitch({ current }: { current: "requisitions" | "orders" | "receipts" | "payables" }) {
+  const { permissionKeys } = useSession();
   return (
     <SegmentedLinks
       label="Purchasing lists"
@@ -35,6 +38,9 @@ export function PurchasingSwitch({ current }: { current: "requisitions" | "order
         { value: "requisitions", label: "Requisitions", href: "/operations/purchasing/requisitions" },
         { value: "orders", label: "Purchase orders", href: "/operations/purchasing/orders" },
         { value: "receipts", label: "Goods receipts", href: "/operations/purchasing/receipts" },
+        ...(permissionKeys.has("procurement.payment.read")
+          ? [{ value: "payables", label: "Payables", href: "/operations/purchasing/payables" as Route }]
+          : []),
       ]}
     />
   );

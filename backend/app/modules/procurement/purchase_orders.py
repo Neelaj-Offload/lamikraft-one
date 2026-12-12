@@ -10,6 +10,10 @@ States: draft -> pending_approval -> approved -> issued -> partially_received ->
   refused once anything was received.
 - Expected dates per line can move while the vendor still owes goods (``expected_date_changed``); the overdue sweep
   emits ``became_overdue`` once per newly late set of lines.
+- The order date is always the company's business date on creation: no request carries it and nothing changes it.
+- Billing entity (``billing.py``): stored as a code, defaulted to the company's default entity, editable in draft.
+- Each line may carry a description (long text) and one photo (``platform/files``, an image); without a line photo
+  the product's primary image is shown. Both are edited on a draft line (``update_line_details``) and printed.
 """
 
 from __future__ import annotations
@@ -24,6 +28,7 @@ from app.core.errors import Conflict, Forbidden, NotFound
 from app.core.http.pagination import Page
 from app.core.money import quantize_money
 from app.modules.inventory.policies import require_warehouse
+from app.modules.procurement import billing
 from app.modules.procurement import events as ev
 from app.modules.procurement.common import (
     ZERO,
@@ -52,11 +57,16 @@ from app.modules.procurement.models import (
 )
 from app.modules.procurement.schemas import (
     ConvertToPo,
+    CurrencyTotal,
     DocLink,
+    EntityTotals,
     ExpectedDateChange,
     LineCancel,
+    LinePhoto,
     PoCreate,
     PoDetail,
+    PoEntityTotals,
+    PoLineDetails,
     PoLineIn,
     PoLineRead,
     PoSummary,
@@ -71,6 +81,8 @@ A = PoTransitionAction
 READ = "procurement.purchase_order.read"
 CREATE = "procurement.purchase_order.create"
 OPEN_VALUES = frozenset(s.value for s in PO_OPEN_FOR_RECEIPT)
+#: an advance may be paid once the order is approved and until it is closed or cancelled
+ADVANCE_STATUSES = OPEN_VALUES | {P.RECEIVED.value}
 
 #: (status, action) -> (to status, permission action)
 TRANSITIONS: dict[tuple[str, str], tuple[str, str]] = {
@@ -164,6 +176,8 @@ def _line_rows(
                     [*loc, "requisition_line_id"],
                     "requisition_line_mismatch",
                 )
+        if ln.photo_file_id is not None:
+            require_line_photo(uow, ln.photo_file_id, [*loc, "photo_file_id"])
         qty = Decimal(ln.quantity)
         rows.append(
             PurchaseOrderLine(
@@ -184,9 +198,21 @@ def _line_rows(
                 over_receipt_tolerance_pct=ln.over_receipt_tolerance_pct
                 if ln.over_receipt_tolerance_pct is not None
                 else policy.default_over_receipt_tolerance_pct,
+                description=ln.description or None,
+                photo_file_id=ln.photo_file_id,
             )
         )
     return rows
+
+
+def require_line_photo(uow: UnitOfWork, file_id: uuid.UUID, loc: list[str | int]) -> None:
+    """The file is readable by the actor (404 otherwise) and an image (422 ``not_an_image``)."""
+    from app.platform.files import service as files
+    from app.platform.files.sniff import IMAGE_KINDS
+
+    obj = files.get_readable(uow, file_id)
+    if obj.kind not in {k.value for k in IMAGE_KINDS}:
+        raise invalid("The photo must be a JPEG, PNG, GIF or WebP image", loc, "not_an_image")
 
 
 def _set_lines(uow: UnitOfWork, po: PurchaseOrder, items: list[PoLineIn]) -> None:
@@ -221,6 +247,7 @@ def create_purchase_order(
         branch_id=wh.branch_id,
         owner_user_id=uow.actor.user_id,
         requisition_id=requisition_id,
+        billing_entity_code=billing.resolve_code(uow, data.billing_entity_code),
         status=P.DRAFT.value,
         vendor_reference=data.vendor_reference,
         notes=data.notes,
@@ -254,9 +281,35 @@ def update_purchase_order(uow: UnitOfWork, po_id: uuid.UUID, data: PoUpdate) -> 
         po.vendor_reference = data.vendor_reference
     if data.notes is not None:
         po.notes = data.notes
+    if data.billing_entity_code is not None:
+        po.billing_entity_code = billing.resolve_code(uow, data.billing_entity_code)
     if data.lines is not None:
         _set_lines(uow, po, data.lines)
     uow.flush()
+    return po
+
+
+def update_line_details(uow: UnitOfWork, po_id: uuid.UUID, line_id: uuid.UUID, data: PoLineDetails) -> PurchaseOrder:
+    """A draft line's description and photo (fields left out are kept; ``null`` clears)."""
+    po = _locked(uow, po_id)
+    uow.repo(PurchaseOrder).require_action(po, "update")  # draft only (rule) and in scope
+    ln = _line(uow, po, line_id)
+    uow.expect_version(ln, data.expected_version)
+    sent = data.model_fields_set
+    if "description" in sent:
+        ln.description = data.description or None
+    if "photo_file_id" in sent:
+        if data.photo_file_id is not None:
+            require_line_photo(uow, data.photo_file_id, ["photo_file_id"])
+        ln.photo_file_id = data.photo_file_id
+    uow.flush()
+    uow.audit(
+        "procurement.purchase_order.line_details",
+        resource_type="procurement.purchase_order",
+        resource_id=po.id,
+        resource_label=po.po_number,
+        details={"line_no": ln.line_no, "fields": sorted(sent - {"expected_version"})},
+    )
     return po
 
 
@@ -487,7 +540,12 @@ def convert_requisition(uow: UnitOfWork, requisition_id: uuid.UUID, data: Conver
         raise Conflict("Nothing left to order on this requisition", code="nothing_to_order")
     return create_purchase_order(
         uow,
-        PoCreate(vendor_party_id=data.vendor_party_id, warehouse_id=r.warehouse_id, lines=items),
+        PoCreate(
+            vendor_party_id=data.vendor_party_id,
+            warehouse_id=r.warehouse_id,
+            billing_entity_code=data.billing_entity_code,
+            lines=items,
+        ),
         requisition_id=r.id,
     )
 
@@ -549,6 +607,7 @@ def _summaries(uow: UnitOfWork, rows: list[PurchaseOrder]) -> list[dict]:  # typ
     vendors = party_briefs(uow, [r.vendor_party_id for r in rows])
     whs = warehouse_briefs(uow, [r.warehouse_id for r in rows])
     users = user_briefs(uow, [r.owner_user_id for r in rows])
+    configured = billing.entities(uow)
     nxt: dict[uuid.UUID, date] = {}
     late: set[uuid.UUID] = set()
     if rows:
@@ -572,6 +631,7 @@ def _summaries(uow: UnitOfWork, rows: list[PurchaseOrder]) -> list[dict]:  # typ
             "id": r.id,
             "po_number": r.po_number,
             "status": r.status,
+            "billing_entity": billing.brief(configured, r.billing_entity_code),
             "vendor": vendors[r.vendor_party_id],
             "warehouse": whs[r.warehouse_id],
             "owner": users[r.owner_user_id],
@@ -594,9 +654,32 @@ def list_purchase_orders(
     vendor_party_id: uuid.UUID | None = None,
     overdue_only: bool = False,
     q: str | None = None,
+    billing_entity_code: str | None = None,
     limit: int = 50,
     offset: int = 0,
 ) -> Page[PoSummary]:
+    repo = uow.repo(PurchaseOrder)
+    filters = _list_filters(uow, status=status, vendor_party_id=vendor_party_id, overdue_only=overdue_only, q=q)
+    if billing_entity_code is not None:
+        filters.append(PurchaseOrder.billing_entity_code == billing_entity_code)
+    page = repo.list(
+        *filters,
+        order_by=[PurchaseOrder.created_at.desc(), PurchaseOrder.id.desc()],
+        limit=limit,
+        offset=offset,
+    )
+    items = [PoSummary(**d) for d in _summaries(uow, list(page.items))]
+    return Page[PoSummary](items=items, total=page.total, limit=page.limit, offset=page.offset)
+
+
+def _list_filters(
+    uow: UnitOfWork,
+    *,
+    status: list[str] | None,
+    vendor_party_id: uuid.UUID | None,
+    overdue_only: bool,
+    q: str | None,
+) -> list:  # type: ignore[type-arg]
     repo = uow.repo(PurchaseOrder)
     filters = []
     if status:
@@ -615,24 +698,79 @@ def list_purchase_orders(
         )
     if q and (f := repo.search_filter(q, ["search_text"])) is not None:
         filters.append(f)
-    page = repo.list(
-        *filters,
-        order_by=[PurchaseOrder.created_at.desc(), PurchaseOrder.id.desc()],
-        limit=limit,
-        offset=offset,
+    return filters
+
+
+def entity_totals(
+    uow: UnitOfWork,
+    *,
+    status: list[str] | None = None,
+    vendor_party_id: uuid.UUID | None = None,
+    overdue_only: bool = False,
+    q: str | None = None,
+) -> PoEntityTotals:
+    """Count and per-currency totals per billing entity under the list's filters (cancelled orders are left out
+    unless the status filter asks for them), plus the combined figures for All."""
+    uow.actor.require(READ)
+    repo = uow.repo(PurchaseOrder)
+    filters = _list_filters(uow, status=status, vendor_party_id=vendor_party_id, overdue_only=overdue_only, q=q)
+    if not status:
+        filters.append(PurchaseOrder.status != P.CANCELLED.value)
+    rows = uow.session.execute(
+        select(
+            PurchaseOrder.billing_entity_code,
+            PurchaseOrder.currency,
+            func.count(PurchaseOrder.id),
+            func.coalesce(func.sum(PurchaseOrder.total_amount), 0),
+        )
+        .where(PurchaseOrder.company_id == uow.actor.company_id, repo.clause("read"), *filters)
+        .group_by(PurchaseOrder.billing_entity_code, PurchaseOrder.currency)
+        .order_by(PurchaseOrder.billing_entity_code, PurchaseOrder.currency)
+    ).all()
+    configured = billing.entities(uow)
+    codes: list[str | None] = [e.code for e in configured.entities]
+    codes += sorted({r[0] for r in rows if r[0] is not None and r[0] not in codes})
+    if any(r[0] is None for r in rows):
+        codes.append(None)
+
+    def group(code: str | None, picked: list) -> EntityTotals:  # type: ignore[type-arg]
+        by_currency: dict[str, Decimal] = {}
+        for _code, currency, _n, amount in picked:
+            by_currency[currency] = by_currency.get(currency, ZERO) + Decimal(amount)
+        return EntityTotals(
+            billing_entity=billing.brief(configured, code),
+            count=sum(int(r[2]) for r in picked),
+            totals=[CurrencyTotal(currency=c, amount=money4(a)) for c, a in sorted(by_currency.items())],
+        )
+
+    return PoEntityTotals(
+        entities=[group(code, [r for r in rows if r[0] == code]) for code in codes],
+        all=group(None, list(rows)),
     )
-    items = [PoSummary(**d) for d in _summaries(uow, list(page.items))]
-    return Page[PoSummary](items=items, total=page.total, limit=page.limit, offset=page.offset)
 
 
 def line_reads(uow: UnitOfWork, po: PurchaseOrder, lines: list[PurchaseOrderLine]) -> list[PoLineRead]:
+    from app.modules.catalogue.service import primary_images
+
     today = business_date(uow)
     products = product_briefs(uow, [ln.product_id for ln in lines])
+    stand_ins = primary_images(uow, sorted({ln.product_id for ln in lines if ln.photo_file_id is None}))
+
+    def photo(ln: PurchaseOrderLine) -> LinePhoto | None:
+        if ln.photo_file_id is not None:
+            return LinePhoto(file_id=ln.photo_file_id, url=f"/api/v1/files/{ln.photo_file_id}/content", source="line")
+        thumb = stand_ins.get(ln.product_id)
+        if thumb is None or thumb.file_id is None:
+            return None
+        return LinePhoto(file_id=thumb.file_id, url=thumb.url, source="product")
+
     return [
         PoLineRead(
             id=ln.id,
             line_no=ln.line_no,
             product=products[ln.product_id],
+            description=ln.description,
+            photo=photo(ln),
             quantity=plain(ln.quantity),
             unit=ln.uom_code,
             unit_price=money4(ln.unit_price),
@@ -700,6 +838,12 @@ def detail(uow: UnitOfWork, po: PurchaseOrder) -> PoDetail:
         scoped("update") and po.status == P.DRAFT.value,
         "invalid_status" if scoped("update") else "permission_denied",
     )
+    caps["edit_lines"] = caps["update"]
+    can_pay = uow.actor.can("procurement.payment.create")
+    caps["record_advance"] = cap(
+        can_pay and po.status in ADVANCE_STATUSES,
+        "invalid_status" if can_pay else "permission_denied",
+    )
     caps["change_expected_date"] = cap(
         scoped("update") and po.status in OPEN_VALUES | {P.DRAFT.value, P.PENDING_APPROVAL.value},
         "invalid_status" if scoped("update") else "permission_denied",
@@ -713,8 +857,15 @@ def detail(uow: UnitOfWork, po: PurchaseOrder) -> PoDetail:
         "nothing_accepted" if uow.actor.can("procurement.vendor_bill.create") else "permission_denied",
     )
     base = _summaries(uow, [po])[0]
+    advance: Decimal | None = None
+    if uow.actor.can("procurement.payment.read"):
+        from app.modules.procurement.payments import advance_paid
+
+        advance = money4(advance_paid(uow, po.id))
     return PoDetail(
         **base,
+        billing_entity_detail=billing.detail(billing.entities(uow), po.billing_entity_code),
+        advance_paid_amount=advance,
         vendor_reference=po.vendor_reference,
         notes=po.notes,
         requisition=DocLink(
@@ -758,3 +909,27 @@ def get_by_number(uow: UnitOfWork, po_number: str) -> PoDetail:
     po = uow.repo(PurchaseOrder).get_by_key(po_number)
     require_warehouse(uow, po.warehouse_id)
     return detail(uow, po)
+
+
+def line_photo_access(uow: UnitOfWork, obj: object) -> bool | None:
+    """Download authorisation for ``platform/files``: a line photo is readable by whoever can read a purchase order
+    whose line shows it (None when no line references the file)."""
+    from sqlalchemy import exists
+
+    file_id = getattr(obj, "id", None)
+    po_ids = list(
+        uow.session.scalars(
+            select(PurchaseOrderLine.purchase_order_id).where(
+                PurchaseOrderLine.company_id == uow.actor.company_id, PurchaseOrderLine.photo_file_id == file_id
+            )
+        )
+    )
+    if not po_ids:
+        return None
+    if not uow.actor.can(READ):
+        return False
+    return bool(
+        uow.session.scalar(
+            select(exists().where(PurchaseOrder.id.in_(po_ids), uow.repo(PurchaseOrder).clause("read")))
+        )
+    )

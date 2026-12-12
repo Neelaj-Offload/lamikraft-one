@@ -196,6 +196,7 @@ after 24 hours.
 | 4 | Work order **WO-2026-0001** | Deepa; 8 walnut panel sets (`LK-WP-0001`), 48 sheets needed, 40 reserved: blocked by the shortage (`keys.WORK_ORDERS.PANEL_SETS`) |
 | 4 | Reservation conflict | two demands on LK-WB-1800 → a decision for Sahil |
 | 5 | Receipt **RCPT-2026-0001** | Maison, EUR 2,400.0000, unallocated |
+| 7 | Billing entities (December 2026, L4) | `billing_entities` setting: **CROWN** (Crown, export, default; legal name Crown Decor Pvt. Ltd. (Demo), GSTIN 24AABCC1234D1Z5) and **PANELART** (Panel Art, domestic, GSTIN 24AAFCP5678K1Z2), written by the procurement seed before PO-2026-0001, which is therefore placed as CROWN (`keys.BILLING_ENTITIES`, `keys.BILLING_ENTITY_NAMES`, `keys.BILLING_ENTITY_DETAILS`). No vendor bill or payment is seeded; the Payables screen starts empty |
 | 5 | Accounting adapter | "Not connected (demo)" |
 
 ## 9. Expected Slice-1 briefings at D0 08:55

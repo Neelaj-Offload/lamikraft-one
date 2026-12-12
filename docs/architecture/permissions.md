@@ -345,6 +345,8 @@ only their PermissionDefs.
 | `procurement.goods_receipt.post` | R | | | 4 | ops B |
 | `procurement.vendor_bill.read` | C | | | 4 | fin, pro |
 | `procurement.vendor_bill.create` | C | | | 4 | fin |
+| `procurement.payment.read` | C | | | 7 | mgt, pro, fin (vendor payments and payables) |
+| `procurement.payment.create` | C | S | | 7 | mgt, fin (pay handed-off bills and advances on orders) |
 | `production.bom.read` | C | | | 4 | prd, ops, mgt |
 | `production.bom.manage` | C | | | 4 | prd |
 | `production.bom.approve` | C | S | | 4 | prd, mgt (never the author) |

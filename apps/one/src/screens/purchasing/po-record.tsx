@@ -34,6 +34,7 @@ import { must, OfflineBanner, RecordFailure, RecordLoading, stagger, StatusBadge
 import { BillsView } from "./po-bills";
 import { PoLinesView } from "./po-lines";
 import { ReceiveDrawer } from "./po-receive";
+import { RecordPaymentDialog } from "./payment-dialog";
 import { asRoute, viewHref, type PoView } from "./views";
 
 /** A purchase order: where it stands with the vendor, its lines, what arrived and what was billed. */
@@ -74,6 +75,7 @@ function Loaded({ po, view }: { po: PoDetail; view: PoView }) {
   const { run, pending, offline } = useCommand<PoDetail>(key);
   const [dialog, setDialog] = useState<null | "reject" | "cancel" | "close" | "closeShort">(null);
   const [receiving, setReceiving] = useState(false);
+  const [advancing, setAdvancing] = useState(false);
   const [receiveAttempt, setReceiveAttempt] = useState(0);
   const caps = po.capabilities;
   const path = `/operations/purchasing/orders/${po.id}`;
@@ -142,6 +144,23 @@ function Loaded({ po, view }: { po: PoDetail; view: PoView }) {
     isDisabled: Boolean(offline),
     onAction: step.run,
   }));
+  if (caps.record_advance?.allowed) {
+    menu.push({
+      id: "advance",
+      label: "Record advance",
+      icon: "banknote",
+      description: "Money paid to the vendor before the bill",
+      isDisabled: Boolean(offline),
+      onAction: () => setAdvancing(true),
+    });
+  }
+  menu.push({
+    id: "print",
+    label: "Print purchase order",
+    icon: "printer",
+    description: "With the billing entity, line photos and descriptions",
+    href: asRoute(`/print/purchase-orders/${po.id}`),
+  });
   if (caps.reject?.allowed) {
     menu.push({
       id: "reject",
@@ -241,11 +260,21 @@ function Loaded({ po, view }: { po: PoDetail; view: PoView }) {
                 icon: "calendar",
                 value: po.next_expected_date ? <DateText value={po.next_expected_date} style="business" /> : null,
               },
-              {
-                label: "Deliver to",
-                icon: "warehouse",
-                value: po.warehouse.name,
-              },
+              ...(po.billing_entity
+                ? [
+                    {
+                      label: "Billed as",
+                      icon: "building" as const,
+                      value: po.billing_entity.name,
+                    },
+                  ]
+                : [
+                    {
+                      label: "Deliver to",
+                      icon: "warehouse" as const,
+                      value: po.warehouse.name,
+                    },
+                  ]),
               { label: "Buyer", icon: "user", value: po.owner.display_name },
               {
                 label: "Approved by",
@@ -361,6 +390,13 @@ function Loaded({ po, view }: { po: PoDetail; view: PoView }) {
         onConfirm={() => must(act("close"))}
       />
       <ReceiveDrawer key={receiveAttempt} po={po} isOpen={receiving} onClose={() => setReceiving(false)} />
+      {advancing ? (
+        <RecordPaymentDialog
+          target={{ kind: "order", id: po.id, number: po.po_number, vendorId: po.vendor.id, vendorName: po.vendor.display_name, currency: po.currency }}
+          refreshKey={key}
+          onClose={() => setAdvancing(false)}
+        />
+      ) : null}
     </Page>
   );
 }
@@ -579,6 +615,16 @@ function Overview({ po, outstanding, leadLabel, billsHidden }: { po: PoDetail; o
               rows
               items={[
                 { label: "Vendor", value: po.vendor.display_name },
+                {
+                  label: "Billed as",
+                  value: po.billing_entity_detail ? (
+                    <span className="flex flex-col gap-0.5">
+                      <span>{po.billing_entity_detail.legal_name ?? po.billing_entity_detail.name}</span>
+                      {po.billing_entity_detail.gstin ? <span className="t-caption lk-mono text-ink-3">GSTIN {po.billing_entity_detail.gstin}</span> : null}
+                      {po.billing_entity_detail.configured ? null : <span className="t-caption text-ink-3">No longer among the company&apos;s billing entities</span>}
+                    </span>
+                  ) : null,
+                },
                 { label: "Vendor reference", value: po.vendor_reference },
                 {
                   label: "Deliver to",
@@ -587,6 +633,13 @@ function Overview({ po, outstanding, leadLabel, billsHidden }: { po: PoDetail; o
                 { label: "Buyer", value: po.owner.display_name },
                 { label: "Submitted by", value: po.submitted_by?.display_name },
                 { label: "Approved by", value: po.approved_by?.display_name },
+                {
+                  label: "Advances paid",
+                  value:
+                    po.advance_paid_amount != null && isPositiveDecimalStr(po.advance_paid_amount) ? (
+                      <Money value={{ amount: po.advance_paid_amount, currency: po.currency }} />
+                    ) : null,
+                },
                 { label: "Notes", value: po.notes },
               ]}
             />

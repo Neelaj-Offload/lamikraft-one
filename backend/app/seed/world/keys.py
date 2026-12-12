@@ -231,6 +231,24 @@ WALNUT_BOARD_COST = "2450.0000"
 #: WO-2026-0001's root cause (the shortage's ``caused_by`` names its line through procurement's cause provider)
 PURCHASE_ORDERS = SimpleNamespace(KAVERI_WALNUT="PO-2026-0001")
 PURCHASE_ORDER_REFS = SimpleNamespace(KAVERI_WALNUT="PO_KAVERI")
+#: billing entities (December 2026, L4; the ``billing_entities`` setting): Crown buys and pays for export work and is
+#: the default (so PO-2026-0001 is Crown's), Panel Art for domestic. GSTINs are well-formed demo values.
+BILLING_ENTITIES = SimpleNamespace(CROWN="CROWN", PANELART="PANELART")
+BILLING_ENTITY_NAMES = {BILLING_ENTITIES.CROWN: "Crown", BILLING_ENTITIES.PANELART: "Panel Art"}
+BILLING_ENTITY_DETAILS = {
+    BILLING_ENTITIES.CROWN: {
+        "legal_name": "Crown Decor Pvt. Ltd. (Demo)",
+        "gstin": "24AABCC1234D1Z5",
+        "address_lines": ["Plot 14, GIDC Estate", "Vatva, Ahmedabad 382445", "Gujarat, India"],
+        "market": "export",
+    },
+    BILLING_ENTITIES.PANELART: {
+        "legal_name": "Panel Art (Demo)",
+        "gstin": "24AAFCP5678K1Z2",
+        "address_lines": ["Unit 3, Narol Industrial Area", "Ahmedabad 382405", "Gujarat, India"],
+        "market": "domestic",
+    },
+}
 
 # ---- finance (Slice 5) -------------------------------------------------------------------------
 #: the Maison receipt (fixtures.md §8; FY numbering, finance Decision 5)

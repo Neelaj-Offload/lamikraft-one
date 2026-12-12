@@ -46,6 +46,10 @@ def _on_load() -> None:
     for source_type, reader in READERS.items():
         register_reader(source_type, reader)
     register_checks()
+    from app.modules.procurement.purchase_orders import line_photo_access
+    from app.platform.files.access import register_file_access
+
+    register_file_access("procurement.po_line_photo", line_photo_access)
     inventory.register_cause_provider("procurement.late_supply", service.late_supply_causes)
     inventory.register_pair_resolver("procurement.", service.pairs_for_event)
     from app.modules.inventory.categories import register_on_order_provider

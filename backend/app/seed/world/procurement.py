@@ -5,7 +5,9 @@
 - purchase order **PO-2026-0001**: Kaveri, line 1 LK-WB-1800 x 60 sheets into WH-MAIN, expected D0; created and
   submitted by Priya (D-9 10:00), approved by Sahil (D-9 11:30), issued by Priya (D-9 12:00); the expected date moved
   from D0 to D0+3 at D-1 11:03 (the vendor's confirmation slipped).
-Re-running is idempotent (``origin = 'seed'``).
+- billing entities (``billing_entities`` setting, December 2026): **CROWN** (Crown, export, the default) and
+  **PANELART** (Panel Art, domestic), so PO-2026-0001 is placed as Crown.
+Re-running is idempotent (``origin = 'seed'``; the setting is written only while it has no entities).
 """
 
 from __future__ import annotations
@@ -31,7 +33,37 @@ def _uow(ctx: SeedContext, person: str) -> UnitOfWork:
     return UnitOfWork(actor_for_member(ctx.company_id, ctx.ref(person), channel="cli"), clock=ctx.clock)
 
 
+def seed_billing_entities(ctx: SeedContext) -> None:
+    from app.platform.authz.context import ActorContext
+    from app.platform.org import service as settings_service
+    from app.platform.org.settings import read_billing_entities
+
+    with UnitOfWork(ActorContext.system(ctx.company_id, reason="seed"), clock=ctx.clock) as uow:
+        if read_billing_entities(uow).entities:
+            return
+        current = settings_service.get_setting(uow, "billing_entities")
+        settings_service.update_setting(
+            uow,
+            "billing_entities",
+            value={
+                "entities": [
+                    {
+                        "code": code,
+                        "name": keys.BILLING_ENTITY_NAMES[code],
+                        **keys.BILLING_ENTITY_DETAILS[code],
+                        "is_default": code == keys.BILLING_ENTITIES.CROWN,
+                    }
+                    for code in (keys.BILLING_ENTITIES.CROWN, keys.BILLING_ENTITIES.PANELART)
+                ]
+            },
+            expected_version=current.version,
+            change_reason="Demo seed",
+            origin="seed",
+        )
+
+
 def seed_procurement(ctx: SeedContext) -> None:
+    seed_billing_entities(ctx)
     vendor, board = ctx.ref("KAVERI"), ctx.ref("WALNUT_BOARD")
     with _uow(ctx, keys.USERS.PRIYA) as uow:
         existing = uow.session.scalars(
