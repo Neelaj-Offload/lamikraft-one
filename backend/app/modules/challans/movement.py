@@ -15,6 +15,7 @@ challans the effect stays ``none`` (documents only, as in Slice 2).
 | Inward | non-returnable | suppliers (vendor) / customers -> W's QC hold (QC-required products) or W; needs ``inventory.stock.receive`` |
 | Return | inherits the original | from where the original line's movement put it -> the original warehouse's QC hold or STOCK |
 | Transfer | non-returnable | W -> the destination warehouse's STOCK (one posting), or the office location |
+| Transfer (exhibition) | returnable | W -> the destination warehouse's EXHIB location; its Return moves it back to W |
 
 Lines without a stock-tracked product are explicitly ``is_non_stock``. SO-linked lines record their delivery (or
 return) on the order line in the same transaction. Cancelling an issued challan posts the reversal (source
@@ -135,6 +136,11 @@ def _outbound_destination(uow: UnitOfWork, challan: Challan) -> uuid.UUID:
         if dest == DestinationType.OFFICE:
             assert challan.office_branch_id is not None
             return inventory.office_location(uow, challan.office_branch_id).id
+        if challan.purpose == "exhibition":
+            # December scope L3: exhibition stock sits in the destination warehouse's EXHIB location
+            return inventory.category_location(
+                uow, inventory.resolve_warehouse(uow, challan.destination_warehouse_id).id, "exhibition"
+            ).id
         return inventory.default_location(
             uow, inventory.resolve_warehouse(uow, challan.destination_warehouse_id).id
         ).id

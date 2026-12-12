@@ -6783,6 +6783,195 @@
         "title": "CauseRef",
         "type": "object"
       },
+      "ChallanConversionCreate": {
+        "additionalProperties": false,
+        "description": "December scope L3: record job-work material as converted by the vendor (consumed against a receipt).",
+        "properties": {
+          "expected_version": {
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ChallanConversionLineIn"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Lines",
+            "type": "array"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "reference": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_version",
+          "reference",
+          "lines"
+        ],
+        "title": "ChallanConversionCreate",
+        "type": "object"
+      },
+      "ChallanConversionLineIn": {
+        "additionalProperties": false,
+        "properties": {
+          "line_id": {
+            "format": "uuid",
+            "title": "Line Id",
+            "type": "string"
+          },
+          "quantity": {
+            "examples": [
+              "5760.00"
+            ],
+            "pattern": "^-?\\d{1,14}(\\.\\d{1,6})?$",
+            "title": "Quantity",
+            "type": "string"
+          }
+        },
+        "required": [
+          "line_id",
+          "quantity"
+        ],
+        "title": "ChallanConversionLineIn",
+        "type": "object"
+      },
+      "ChallanConversionLineRead": {
+        "properties": {
+          "item_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Name"
+          },
+          "line_id": {
+            "format": "uuid",
+            "title": "Line Id",
+            "type": "string"
+          },
+          "line_no": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line No"
+          },
+          "quantity": {
+            "examples": [
+              "5760.00"
+            ],
+            "pattern": "^-?\\d{1,14}(\\.\\d{1,6})?$",
+            "title": "Quantity",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "line_id",
+          "line_no",
+          "item_name",
+          "quantity",
+          "unit"
+        ],
+        "title": "ChallanConversionLineRead",
+        "type": "object"
+      },
+      "ChallanConversionRead": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChallanUserRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ChallanConversionLineRead"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "posting_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Posting Id"
+          },
+          "reference": {
+            "title": "Reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "reference",
+          "note",
+          "posting_id",
+          "lines",
+          "created_at",
+          "created_by"
+        ],
+        "title": "ChallanConversionRead",
+        "type": "object"
+      },
       "ChallanCountBucket": {
         "properties": {
           "count": {
@@ -6890,6 +7079,42 @@
             ],
             "title": "Email"
           },
+          "exhibition_ends_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exhibition Ends On"
+          },
+          "exhibition_name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exhibition Name"
+          },
+          "exhibition_starts_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exhibition Starts On"
+          },
           "expected_return_date": {
             "anyOf": [
               {
@@ -6968,6 +7193,16 @@
               }
             ],
             "title": "Phone"
+          },
+          "purpose": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChallanPurpose"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "reference_no": {
             "anyOf": [
@@ -7192,6 +7427,13 @@
               }
             ]
           },
+          "conversions": {
+            "items": {
+              "$ref": "#/components/schemas/ChallanConversionRead"
+            },
+            "title": "Conversions",
+            "type": "array"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -7266,6 +7508,41 @@
               }
             ],
             "title": "Email"
+          },
+          "exhibition_ends_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exhibition Ends On"
+          },
+          "exhibition_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exhibition Name"
+          },
+          "exhibition_starts_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exhibition Starts On"
           },
           "expected_return_date": {
             "anyOf": [
@@ -7416,6 +7693,16 @@
               }
             ],
             "title": "Phone"
+          },
+          "purpose": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChallanPurpose"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "quantity_by_unit": {
             "additionalProperties": {
@@ -8000,6 +8287,15 @@
       },
       "ChallanLineRead": {
         "properties": {
+          "converted_quantity": {
+            "default": "0",
+            "examples": [
+              "5760.00"
+            ],
+            "pattern": "^-?\\d{1,14}(\\.\\d{1,6})?$",
+            "title": "Converted Quantity",
+            "type": "string"
+          },
           "custom_product_id": {
             "anyOf": [
               {
@@ -8368,6 +8664,16 @@
             "title": "Destination Label",
             "type": "string"
           },
+          "exhibition": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChallanPrintExhibition"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "expected_return_date": {
             "anyOf": [
               {
@@ -8500,6 +8806,45 @@
         "title": "ChallanPrint",
         "type": "object"
       },
+      "ChallanPrintExhibition": {
+        "properties": {
+          "ends_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends On"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "starts_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starts On"
+          }
+        },
+        "required": [
+          "name",
+          "starts_on",
+          "ends_on"
+        ],
+        "title": "ChallanPrintExhibition",
+        "type": "object"
+      },
       "ChallanPrintLine": {
         "properties": {
           "hsn_sac": {
@@ -8588,6 +8933,14 @@
         ],
         "title": "ChallanPrintParty",
         "type": "object"
+      },
+      "ChallanPurpose": {
+        "description": "December scope L3: what a challan is for, beyond its type (NULL: an ordinary movement).",
+        "enum": [
+          "exhibition"
+        ],
+        "title": "ChallanPurpose",
+        "type": "string"
       },
       "ChallanRevisionRead": {
         "properties": {
@@ -8855,6 +9208,41 @@
           "destination_type": {
             "$ref": "#/components/schemas/DestinationType"
           },
+          "exhibition_ends_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exhibition Ends On"
+          },
+          "exhibition_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exhibition Name"
+          },
+          "exhibition_starts_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exhibition Starts On"
+          },
           "expected_return_date": {
             "anyOf": [
               {
@@ -8903,6 +9291,16 @@
           "path": {
             "title": "Path",
             "type": "string"
+          },
+          "purpose": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChallanPurpose"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "quantity_by_unit": {
             "additionalProperties": {
@@ -9128,6 +9526,42 @@
             ],
             "title": "Email"
           },
+          "exhibition_ends_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exhibition Ends On"
+          },
+          "exhibition_name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exhibition Name"
+          },
+          "exhibition_starts_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exhibition Starts On"
+          },
           "expected_return_date": {
             "anyOf": [
               {
@@ -9202,6 +9636,16 @@
               }
             ],
             "title": "Phone"
+          },
+          "purpose": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChallanPurpose"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "reference_no": {
             "anyOf": [
@@ -58922,6 +59366,317 @@
         "title": "SpeechOut",
         "type": "object"
       },
+      "StageOnOrder": {
+        "description": "Finished goods the factory still has to deliver (open purchase-order lines), per product and warehouse.",
+        "properties": {
+          "design_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Design No"
+          },
+          "product_id": {
+            "format": "uuid",
+            "title": "Product Id",
+            "type": "string"
+          },
+          "product_key": {
+            "title": "Product Key",
+            "type": "string"
+          },
+          "product_name": {
+            "title": "Product Name",
+            "type": "string"
+          },
+          "quantity": {
+            "examples": [
+              "5760.00"
+            ],
+            "pattern": "^-?\\d{1,14}(\\.\\d{1,6})?$",
+            "title": "Quantity",
+            "type": "string"
+          },
+          "uom": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uom"
+          },
+          "warehouse_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warehouse Code"
+          },
+          "warehouse_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warehouse Id"
+          },
+          "warehouse_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warehouse Name"
+          }
+        },
+        "required": [
+          "product_id",
+          "product_key",
+          "product_name",
+          "design_no",
+          "uom",
+          "warehouse_id",
+          "warehouse_code",
+          "warehouse_name",
+          "quantity"
+        ],
+        "title": "StageOnOrder",
+        "type": "object"
+      },
+      "StageRow": {
+        "properties": {
+          "decor_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decor No"
+          },
+          "design_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Design No"
+          },
+          "item_class": {
+            "title": "Item Class",
+            "type": "string"
+          },
+          "location_code": {
+            "title": "Location Code",
+            "type": "string"
+          },
+          "location_group": {
+            "enum": [
+              "warehouse",
+              "office",
+              "vendor",
+              "customer",
+              "in_transit"
+            ],
+            "title": "Location Group",
+            "type": "string"
+          },
+          "location_id": {
+            "format": "uuid",
+            "title": "Location Id",
+            "type": "string"
+          },
+          "location_name": {
+            "title": "Location Name",
+            "type": "string"
+          },
+          "location_type": {
+            "title": "Location Type",
+            "type": "string"
+          },
+          "party_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Party Id"
+          },
+          "party_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Party Name"
+          },
+          "product_id": {
+            "format": "uuid",
+            "title": "Product Id",
+            "type": "string"
+          },
+          "product_key": {
+            "title": "Product Key",
+            "type": "string"
+          },
+          "product_name": {
+            "title": "Product Name",
+            "type": "string"
+          },
+          "quantity": {
+            "examples": [
+              "5760.00"
+            ],
+            "pattern": "^-?\\d{1,14}(\\.\\d{1,6})?$",
+            "title": "Quantity",
+            "type": "string"
+          },
+          "stage": {
+            "enum": [
+              "board",
+              "wip",
+              "finished"
+            ],
+            "title": "Stage",
+            "type": "string"
+          },
+          "stock_category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stock Category"
+          },
+          "uom": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uom"
+          },
+          "warehouse_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warehouse Code"
+          },
+          "warehouse_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warehouse Id"
+          },
+          "warehouse_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warehouse Name"
+          }
+        },
+        "required": [
+          "product_id",
+          "product_key",
+          "product_name",
+          "design_no",
+          "decor_no",
+          "item_class",
+          "uom",
+          "stage",
+          "location_id",
+          "location_code",
+          "location_name",
+          "location_type",
+          "location_group",
+          "stock_category",
+          "warehouse_id",
+          "warehouse_code",
+          "warehouse_name",
+          "party_id",
+          "party_name",
+          "quantity"
+        ],
+        "title": "StageRow",
+        "type": "object"
+      },
+      "StageTotal": {
+        "properties": {
+          "quantity_by_unit": {
+            "additionalProperties": {
+              "examples": [
+                "5760.00"
+              ],
+              "pattern": "^-?\\d{1,14}(\\.\\d{1,6})?$",
+              "type": "string"
+            },
+            "title": "Quantity By Unit",
+            "type": "object"
+          },
+          "rows": {
+            "title": "Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rows",
+          "quantity_by_unit"
+        ],
+        "title": "StageTotal",
+        "type": "object"
+      },
       "StepKind": {
         "enum": [
           "route",
@@ -59113,6 +59868,58 @@
           "qc_required"
         ],
         "title": "StockAttributesRead",
+        "type": "object"
+      },
+      "StockByStage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StageRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "on_order": {
+            "items": {
+              "$ref": "#/components/schemas/StageOnOrder"
+            },
+            "title": "On Order",
+            "type": "array"
+          },
+          "on_order_total": {
+            "title": "On Order Total",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "totals": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/StageTotal"
+            },
+            "title": "Totals",
+            "type": "object"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset",
+          "totals",
+          "on_order",
+          "on_order_total"
+        ],
+        "title": "StockByStage",
         "type": "object"
       },
       "StockChange": {
@@ -63117,6 +63924,138 @@
         ],
         "title": "VendorBillStatus",
         "type": "string"
+      },
+      "VendorBoardRow": {
+        "properties": {
+          "converted": {
+            "examples": [
+              "5760.00"
+            ],
+            "pattern": "^-?\\d{1,14}(\\.\\d{1,6})?$",
+            "title": "Converted",
+            "type": "string"
+          },
+          "product_id": {
+            "format": "uuid",
+            "title": "Product Id",
+            "type": "string"
+          },
+          "product_key": {
+            "title": "Product Key",
+            "type": "string"
+          },
+          "product_name": {
+            "title": "Product Name",
+            "type": "string"
+          },
+          "remaining": {
+            "examples": [
+              "5760.00"
+            ],
+            "pattern": "^-?\\d{1,14}(\\.\\d{1,6})?$",
+            "title": "Remaining",
+            "type": "string"
+          },
+          "returned": {
+            "examples": [
+              "5760.00"
+            ],
+            "pattern": "^-?\\d{1,14}(\\.\\d{1,6})?$",
+            "title": "Returned",
+            "type": "string"
+          },
+          "sent": {
+            "examples": [
+              "5760.00"
+            ],
+            "pattern": "^-?\\d{1,14}(\\.\\d{1,6})?$",
+            "title": "Sent",
+            "type": "string"
+          },
+          "uom": {
+            "title": "Uom",
+            "type": "string"
+          }
+        },
+        "required": [
+          "product_id",
+          "product_key",
+          "product_name",
+          "uom",
+          "sent",
+          "converted",
+          "returned",
+          "remaining"
+        ],
+        "title": "VendorBoardRow",
+        "type": "object"
+      },
+      "VendorBoards": {
+        "properties": {
+          "location_code": {
+            "title": "Location Code",
+            "type": "string"
+          },
+          "location_id": {
+            "format": "uuid",
+            "title": "Location Id",
+            "type": "string"
+          },
+          "party_id": {
+            "format": "uuid",
+            "title": "Party Id",
+            "type": "string"
+          },
+          "party_name": {
+            "title": "Party Name",
+            "type": "string"
+          },
+          "party_number": {
+            "title": "Party Number",
+            "type": "string"
+          },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Roles",
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/VendorBoardRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "party_id",
+          "party_number",
+          "party_name",
+          "roles",
+          "location_id",
+          "location_code",
+          "rows"
+        ],
+        "title": "VendorBoards",
+        "type": "object"
+      },
+      "VendorBoardsReport": {
+        "properties": {
+          "vendors": {
+            "items": {
+              "$ref": "#/components/schemas/VendorBoards"
+            },
+            "title": "Vendors",
+            "type": "array"
+          }
+        },
+        "required": [
+          "vendors"
+        ],
+        "title": "VendorBoardsReport",
+        "type": "object"
       },
       "VendorItemIn": {
         "additionalProperties": false,
@@ -70547,6 +71486,22 @@
           },
           {
             "in": "query",
+            "name": "purpose",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ChallanPurpose"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Purpose"
+            }
+          },
+          {
+            "in": "query",
             "name": "scope",
             "required": false,
             "schema": {
@@ -70859,6 +71814,22 @@
           },
           {
             "in": "query",
+            "name": "purpose",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ChallanPurpose"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Purpose"
+            }
+          },
+          {
+            "in": "query",
             "name": "scope",
             "required": false,
             "schema": {
@@ -71152,6 +72123,22 @@
           },
           {
             "in": "query",
+            "name": "purpose",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ChallanPurpose"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Purpose"
+            }
+          },
+          {
+            "in": "query",
             "name": "scope",
             "required": false,
             "schema": {
@@ -71408,6 +72395,83 @@
           "kind": "permission",
           "permissions": [
             "challans.challan.update"
+          ]
+        }
+      }
+    },
+    "/api/v1/challans/challans/{challan_id}/conversions": {
+      "post": {
+        "description": "Record job-work material as converted by the vendor against a receipt (December scope L3): the boards leave the\nvendor's holding as consumed, so they no longer count as still out. Requires ``Idempotency-Key``; 422\n``excess_conversion`` beyond what is still out; 409 ``not_job_work`` / ``invalid_status``. Closes the challan when\nnothing is left out.",
+        "operationId": "challans_record_challan_conversion",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "challan_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Challan Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChallanConversionCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChallanDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Record Challan Conversion",
+        "tags": [
+          "challans"
+        ],
+        "x-authz": {
+          "kind": "permission",
+          "permissions": [
+            "challans.challan.transition"
           ]
         }
       }
@@ -84583,6 +85647,181 @@
         }
       }
     },
+    "/api/v1/inventory/stock-by-stage": {
+      "get": {
+        "description": "Stock per product and location in three stages: boards (raw-material sheets), work in progress (WIP\nlocations; the factory's open orders listed separately as on order) and finished goods (with their category), by\nlocation group: warehouses, offices, vendors and customers holding stock, in transit.",
+        "operationId": "inventory_list_stock_by_stage",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "stage",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "board",
+                    "wip",
+                    "finished"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Stage"
+            }
+          },
+          {
+            "in": "query",
+            "name": "location_group",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "warehouse",
+                    "office",
+                    "vendor",
+                    "customer",
+                    "in_transit"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Location Group"
+            }
+          },
+          {
+            "in": "query",
+            "name": "warehouse_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Warehouse Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "party_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Party Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "design",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 20,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Design"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockByStage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Stock By Stage",
+        "tags": [
+          "inventory"
+        ],
+        "x-authz": {
+          "kind": "permission",
+          "permissions": [
+            "inventory.stock.read"
+          ]
+        }
+      }
+    },
     "/api/v1/inventory/stock-counts": {
       "post": {
         "operationId": "inventory_create_stock_count",
@@ -85262,6 +86501,63 @@
           "kind": "permission",
           "permissions": [
             "inventory.stock.post"
+          ]
+        }
+      }
+    },
+    "/api/v1/inventory/vendor-boards": {
+      "get": {
+        "description": "Boards at each vendor (or the one ``party_id`` names), from the ledger: sent on job-work and returnable\nchallans, converted against job-work receipts, returned, and still at the vendor.",
+        "operationId": "inventory_list_vendor_boards",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "party_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Party Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorBoardsReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Vendor Boards",
+        "tags": [
+          "inventory"
+        ],
+        "x-authz": {
+          "kind": "permission",
+          "permissions": [
+            "inventory.stock.read"
           ]
         }
       }

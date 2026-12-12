@@ -72,6 +72,21 @@ describe("the yield calculator", () => {
   });
 });
 
+describe("stock by stage (December 2026, L3)", () => {
+  it("sits right after Stock in the Operations group and lights up on its own page", () => {
+    const operations = visibleAreas(NAV, EVERYTHING).find((area) => area.id === "operations")!;
+    const items = operations.items.map((item) => item.label);
+    expect(items.indexOf("Stock by stage")).toBe(items.indexOf("Stock") + 1);
+    expect(currentItem(operations, "/operations/inventory/stages", new URLSearchParams())?.label).toBe("Stock by stage");
+    expect(currentItem(operations, "/operations/inventory", new URLSearchParams())?.label).toBe("Stock");
+  });
+
+  it("needs stock read access", () => {
+    const withoutStock = new Set([...EVERYTHING].filter((key) => !key.startsWith("inventory.")));
+    expect(labels(visibleAreas(NAV, withoutStock), "operations")).not.toContain("Stock by stage");
+  });
+});
+
 describe("areaOf and currentItem", () => {
   it("files custom products under Products although their routes are in sales", () => {
     expect(areaOf("/sales/custom-products")).toBe("products");

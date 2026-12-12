@@ -40,6 +40,7 @@ from app.modules.challans.events import CHALLAN_SEQUENCE
 from app.modules.challans.models import (
     LINE_NO_CONSTRAINT,
     Challan,
+    ChallanConversion,
     ChallanLine,
     ChallanReturnLink,
     ChallanRevision,
@@ -50,6 +51,8 @@ from app.modules.challans.schemas import (
     STATUS_LABELS,
     TYPE_LABELS,
     Capability,
+    ChallanConversionLineRead,
+    ChallanConversionRead,
     ChallanCreate,
     ChallanDetail,
     ChallanDuplicate,
@@ -60,6 +63,7 @@ from app.modules.challans.schemas import (
     ChallanLineUpdate,
     ChallanLink,
     ChallanOrigin,
+    ChallanPurpose,
     ChallanRevisionRead,
     ChallanRevisionSummary,
     ChallanStatus,
@@ -129,8 +133,11 @@ def _validate_header(uow: UnitOfWork, c: Challan, errors: Errors, *, original: C
         ReturnType(c.return_type),
         DestinationType(c.destination_type),
     )
-    for problem in policy.check_combination(ctype, rtype, dtype):
+    for problem in policy.check_combination(
+        ctype, rtype, dtype, purpose=c.purpose, original_purpose=original.purpose if original is not None else None
+    ):
         errors.add([problem.field], problem.code, problem.message)
+    _validate_exhibition(c, errors)
     if c.party_id is not None:
         number, name, roles = _party(uow, c.party_id)
         if dtype in policy.PARTY_ROLES and not policy.party_role_ok(dtype, roles):
@@ -187,8 +194,29 @@ def _validate_header(uow: UnitOfWork, c: Challan, errors: Errors, *, original: C
                 )
 
 
+def _validate_exhibition(c: Challan, errors: Errors) -> None:
+    """December scope L3: an exhibition challan names its exhibition; other challans carry no exhibition fields."""
+    if c.purpose != ChallanPurpose.EXHIBITION.value:
+        c.exhibition_name = c.exhibition_starts_on = c.exhibition_ends_on = None
+        return
+    if not (c.exhibition_name or "").strip():
+        errors.add(["exhibition_name"], "required", "Name the exhibition the goods go to")
+    if c.exhibition_starts_on and c.exhibition_ends_on and c.exhibition_ends_on < c.exhibition_starts_on:
+        errors.add(["exhibition_ends_on"], "before_start", "The exhibition cannot end before it starts")
+
+
 def _apply_header_defaults(uow: UnitOfWork, c: Challan, data: Any, *, original: Challan | None) -> None:
     cfg = defaults(uow)
+    if c.purpose == ChallanPurpose.EXHIBITION.value:
+        # an exhibition challan is always a returnable transfer to a warehouse (its EXHIB location)
+        c.return_type = ReturnType.RETURNABLE.value
+        if not c.destination_party and c.exhibition_name:
+            c.destination_party = c.exhibition_name.strip()
+        if c.expected_return_date is None and c.exhibition_ends_on is not None:
+            c.expected_return_date = c.exhibition_ends_on
+    if original is not None and original.purpose == ChallanPurpose.EXHIBITION.value and not c.destination_party:
+        # bringing exhibition goods back: the return names the same place
+        c.destination_party = original.destination_party
     if not c.source_location:
         c.source_location = cfg.source_location
     if data.return_type is None and original is not None and c.challan_type == ChallanType.RETURN.value:
@@ -315,7 +343,7 @@ def _build_line(
         if data.original_line_id is not None
         else None
     )
-    if original is not None and quantity > original.quantity - original.returned_qty:
+    if original is not None and quantity > outstanding(original):
         errors.add(
             [*prefix, "quantity"],
             "excess_return",
@@ -410,6 +438,10 @@ def create_challan(
         reference_no=data.reference_no,
         remarks=data.remarks,
         expected_return_date=data.expected_return_date,
+        purpose=data.purpose.value if data.purpose else None,
+        exhibition_name=data.exhibition_name,
+        exhibition_starts_on=data.exhibition_starts_on,
+        exhibition_ends_on=data.exhibition_ends_on,
         original_challan_id=original.id if original is not None else None,
         status=ChallanStatus.DRAFT.value,
         inventory_effect=InventoryEffect.NONE.value,
@@ -546,7 +578,7 @@ def update_line(
         quantity, unit_code = _check_quantity(uow, Decimal(quantity), unit, errors, [])
         if "original_line_id" not in sent and line.original_line_id is not None and not errors.items:
             original = _original_line(uow, challan, line.original_line_id, errors, [])
-            if original is not None and quantity > original.quantity - original.returned_qty:
+            if original is not None and quantity > outstanding(original):
                 errors.add(
                     ["quantity"],
                     "excess_return",
@@ -572,7 +604,7 @@ def update_line(
             line.original_line_id = None
         else:
             original = _original_line(uow, challan, data.original_line_id, errors, [])
-            if original is not None and line.quantity > original.quantity - original.returned_qty:
+            if original is not None and line.quantity > outstanding(original):
                 errors.add(
                     ["quantity"],
                     "excess_return",
@@ -652,6 +684,10 @@ def duplicate_challan(
         reference_no=source.reference_no,
         remarks=source.remarks,
         original_challan_id=source.original_challan_id,
+        purpose=ChallanPurpose(source.purpose) if source.purpose else None,
+        exhibition_name=source.exhibition_name,
+        exhibition_starts_on=source.exhibition_starts_on,
+        exhibition_ends_on=source.exhibition_ends_on,
         lines=[
             ChallanLineCreate(
                 line_type=LineType(ln.line_type),
@@ -701,6 +737,11 @@ def delete_challan(uow: UnitOfWork, challan_id: uuid.UUID, *, expected_version: 
 # =====================================================================================================
 # reads
 # =====================================================================================================
+def outstanding(ln: ChallanLine) -> Decimal:
+    """What is still out on a line: neither returned nor converted (job work, December scope L3)."""
+    return Decimal(ln.quantity) - Decimal(ln.returned_qty) - Decimal(ln.converted_qty or 0)
+
+
 def plain(value: Decimal | int | str) -> Decimal:
     """A quantity without the storage scale (``12.000000`` -> ``12``, ``2.500000`` -> ``2.5``) for DecimalStr output."""
     d = Decimal(value)
@@ -720,7 +761,7 @@ def outstanding_by_unit(challan: Challan, lines: Sequence[ChallanLine]) -> dict[
         return {}
     out: dict[str, Decimal] = {}
     for ln in lines:
-        left = Decimal(ln.quantity) - Decimal(ln.returned_qty)
+        left = outstanding(ln)
         if left > 0:
             out[ln.uom_code] = out.get(ln.uom_code, Decimal(0)) + left
     return {unit: plain(qty) for unit, qty in sorted(out.items())}
@@ -768,6 +809,10 @@ def _rows(
                 quantity_by_unit=quantity_by_unit(lines),
                 outstanding_by_unit=outstanding,
                 expected_return_date=c.expected_return_date,
+                purpose=ChallanPurpose(c.purpose) if c.purpose else None,
+                exhibition_name=c.exhibition_name,
+                exhibition_starts_on=c.exhibition_starts_on,
+                exhibition_ends_on=c.exhibition_ends_on,
                 owner=users.get(c.owner_user_id) or UserRef(id=c.owner_user_id, display_name=None),
                 created_by=users.get(c.created_by) if c.created_by else None,
                 branch_id=c.branch_id,
@@ -812,7 +857,8 @@ def line_reads(lines: Sequence[ChallanLine]) -> list[ChallanLineRead]:
             remarks=ln.remarks,
             original_line_id=ln.original_line_id,
             returned_quantity=plain(ln.returned_qty),
-            outstanding_quantity=plain(max(Decimal(ln.quantity) - Decimal(ln.returned_qty), Decimal(0))),
+            converted_quantity=plain(ln.converted_qty or 0),
+            outstanding_quantity=plain(max(outstanding(ln), Decimal(0))),
             is_non_stock=ln.is_non_stock,
             sales_order_line_id=ln.sales_order_line_id,
             lot_id=ln.lot_id,
@@ -856,6 +902,49 @@ def _return_links(uow: UnitOfWork, challan: Challan) -> list[ReturnLinkRead]:
     return out
 
 
+def conversion_reads(uow: UnitOfWork, challan: Challan, lines: Sequence[ChallanLine]) -> list[ChallanConversionRead]:
+    """December scope L3: the conversions recorded against a job-work challan, oldest first."""
+    if challan.challan_type != ChallanType.JOB_WORK.value:
+        return []
+    rows = list(
+        uow.session.scalars(
+            select(ChallanConversion)
+            .where(ChallanConversion.company_id == uow.actor.company_id, ChallanConversion.challan_id == challan.id)
+            .order_by(ChallanConversion.created_at, ChallanConversion.id)
+        )
+    )
+    if not rows:
+        return []
+    by_id = {ln.id: ln for ln in lines}
+    users = user_refs(uow, [r.created_by for r in rows])
+    out: list[ChallanConversionRead] = []
+    for r in rows:
+        items = []
+        for entry in r.lines:
+            line = by_id.get(uuid.UUID(entry["line_id"]))
+            items.append(
+                ChallanConversionLineRead(
+                    line_id=uuid.UUID(entry["line_id"]),
+                    line_no=line.line_no if line else None,
+                    item_name=line.item_name if line else None,
+                    quantity=plain(entry["quantity"]),
+                    unit=entry["uom_code"],
+                )
+            )
+        out.append(
+            ChallanConversionRead(
+                id=r.id,
+                reference=r.reference,
+                note=r.note,
+                posting_id=r.posting_id,
+                lines=items,
+                created_at=r.created_at,
+                created_by=users.get(r.created_by) if r.created_by else None,
+            )
+        )
+    return out
+
+
 def history_of(uow: UnitOfWork, challan: Challan) -> list[HistoryRead]:
     rows = list(
         uow.session.scalars(
@@ -879,6 +968,16 @@ def history_of(uow: UnitOfWork, challan: Challan) -> list[HistoryRead]:
     ]
 
 
+def _original_purpose(uow: UnitOfWork, challan: Challan) -> str | None:
+    if challan.original_challan_id is None:
+        return None
+    return uow.session.scalar(
+        select(Challan.purpose).where(
+            Challan.company_id == uow.actor.company_id, Challan.id == challan.original_challan_id
+        )
+    )
+
+
 def issue_blockers(uow: UnitOfWork, challan: Challan, lines: Sequence[ChallanLine]) -> str | None:
     """Why ``issue`` is not available right now (None when it is): the guard the transition re-checks under lock."""
     if not lines:
@@ -887,6 +986,8 @@ def issue_blockers(uow: UnitOfWork, challan: Challan, lines: Sequence[ChallanLin
         ChallanType(challan.challan_type),
         ReturnType(challan.return_type),
         DestinationType(challan.destination_type),
+        purpose=challan.purpose,
+        original_purpose=_original_purpose(uow, challan),
     )
     if problems:
         return problems[0].code
@@ -919,6 +1020,16 @@ def allowed_transitions(
 
 
 def has_return_links(uow: UnitOfWork, challan: Challan) -> bool:
+    """Returns (or, for job work, conversions) recorded against this challan: it can no longer be cancelled."""
+    if challan.challan_type == ChallanType.JOB_WORK.value and (
+        uow.session.scalar(
+            select(func.count())
+            .select_from(ChallanLine)
+            .where(ChallanLine.challan_id == challan.id, ChallanLine.converted_qty > 0)
+        )
+        or 0
+    ) > 0:
+        return True
     return (
         uow.session.scalar(
             select(func.count())
@@ -943,6 +1054,15 @@ def detail(uow: UnitOfWork, challan: Challan, lines: Sequence[ChallanLine] | Non
     if caps["reverse"]["allowed"] and has_return_links(uow, challan):
         caps["reverse"] = {"allowed": False, "reason_code": "has_return_links"}
     caps["add_line"] = dict(caps["update"])
+    # December scope L3: an issued job-work challan with material still out can record what the vendor converted
+    if challan.challan_type != ChallanType.JOB_WORK.value:
+        caps["convert"] = {"allowed": False, "reason_code": "not_job_work"}
+    elif challan.status != ChallanStatus.ISSUED.value:
+        caps["convert"] = {"allowed": False, "reason_code": "invalid_status"}
+    elif not any(outstanding(ln) > 0 for ln in lines):
+        caps["convert"] = {"allowed": False, "reason_code": "nothing_out"}
+    else:
+        caps["convert"] = dict(caps["transition"])
     caps["duplicate"] = {
         "allowed": uow.actor.can(CREATE),
         "reason_code": None if uow.actor.can(CREATE) else "permission_denied",
@@ -987,6 +1107,7 @@ def detail(uow: UnitOfWork, challan: Challan, lines: Sequence[ChallanLine] | Non
         origin=ChallanOrigin(challan.origin),
         lines=line_reads(lines),
         return_links=_return_links(uow, challan),
+        conversions=conversion_reads(uow, challan, lines),
         history=history_of(uow, challan),
         capabilities={k: Capability(**v) for k, v in caps.items()},
         allowed_transitions=allowed_transitions(uow, challan, lines),
@@ -1053,6 +1174,8 @@ def _conditions(uow: UnitOfWork, f: ChallanFilters) -> list[ColumnElement[bool]]
             Challan.status == ChallanStatus.ISSUED.value,
             Challan.return_type == ReturnType.RETURNABLE.value,
         ]
+    if f.purpose:
+        conds.append(Challan.purpose == f.purpose.value)
     if f.scope == "mine" and uow.actor.user_id is not None:
         conds.append(Challan.owner_user_id == uow.actor.user_id)
     return conds

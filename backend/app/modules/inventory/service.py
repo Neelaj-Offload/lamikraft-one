@@ -31,6 +31,7 @@ from sqlalchemy import select
 from app.core.errors import ValidationFailed
 from app.modules.inventory.events import InventoryPolicy
 from app.modules.inventory.locations import (
+    category_location,
     company_location,
     default_location,
     ensure_company_locations,
@@ -85,6 +86,7 @@ __all__ = [
     "ReserveResult",
     "ReservedStockConflict",
     "active_for_demand",
+    "category_location",
     "challan_postings_enabled",
     "company_location",
     "default_location",

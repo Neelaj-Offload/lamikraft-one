@@ -1156,6 +1156,29 @@ export interface paths {
         patch: operations["challans_update_challan"];
         trace?: never;
     };
+    "/api/v1/challans/challans/{challan_id}/conversions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record Challan Conversion
+         * @description Record job-work material as converted by the vendor against a receipt (December scope L3): the boards leave the
+         *     vendor's holding as consumed, so they no longer count as still out. Requires ``Idempotency-Key``; 422
+         *     ``excess_conversion`` beyond what is still out; 409 ``not_job_work`` / ``invalid_status``. Closes the challan when
+         *     nothing is left out.
+         */
+        post: operations["challans_record_challan_conversion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/challans/challans/{challan_id}/document.pdf": {
         parameters: {
             query?: never;
@@ -4668,6 +4691,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventory/stock-by-stage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Stock By Stage
+         * @description Stock per product and location in three stages: boards (raw-material sheets), work in progress (WIP
+         *     locations; the factory's open orders listed separately as on order) and finished goods (with their category), by
+         *     location group: warehouses, offices, vendors and customers holding stock, in transit.
+         */
+        get: operations["inventory_list_stock_by_stage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventory/stock-counts": {
         parameters: {
             query?: never;
@@ -4844,6 +4889,27 @@ export interface paths {
          * @description ``dispatch`` (stock to in transit), ``receive`` (into the destination) or ``cancel`` (drafts).
          */
         post: operations["inventory_act_on_transfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/vendor-boards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Vendor Boards
+         * @description Boards at each vendor (or the one ``party_id`` names), from the ledger: sent on job-work and returnable
+         *     challans, converted against job-work receipts, returned, and still at the vendor.
+         */
+        get: operations["inventory_list_vendor_boards"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -11735,6 +11801,74 @@ export interface components {
             /** Type */
             type: string;
         };
+        /**
+         * ChallanConversionCreate
+         * @description December scope L3: record job-work material as converted by the vendor (consumed against a receipt).
+         */
+        ChallanConversionCreate: {
+            /** Expected Version */
+            expected_version: number;
+            /** Lines */
+            lines: components["schemas"]["ChallanConversionLineIn"][];
+            /** Note */
+            note?: string | null;
+            /** Reference */
+            reference: string;
+        };
+        /** ChallanConversionLineIn */
+        ChallanConversionLineIn: {
+            /**
+             * Line Id
+             * Format: uuid
+             */
+            line_id: string;
+            /**
+             * Quantity
+             * @example 5760.00
+             */
+            quantity: string;
+        };
+        /** ChallanConversionLineRead */
+        ChallanConversionLineRead: {
+            /** Item Name */
+            item_name: string | null;
+            /**
+             * Line Id
+             * Format: uuid
+             */
+            line_id: string;
+            /** Line No */
+            line_no: number | null;
+            /**
+             * Quantity
+             * @example 5760.00
+             */
+            quantity: string;
+            /** Unit */
+            unit: string;
+        };
+        /** ChallanConversionRead */
+        ChallanConversionRead: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            created_by: components["schemas"]["ChallanUserRef"] | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Lines */
+            lines: components["schemas"]["ChallanConversionLineRead"][];
+            /** Note */
+            note: string | null;
+            /** Posting Id */
+            posting_id: string | null;
+            /** Reference */
+            reference: string;
+        };
         /** ChallanCountBucket */
         ChallanCountBucket: {
             /** Count */
@@ -11762,6 +11896,12 @@ export interface components {
             destination_warehouse_id?: string | null;
             /** Email */
             email?: string | null;
+            /** Exhibition Ends On */
+            exhibition_ends_on?: string | null;
+            /** Exhibition Name */
+            exhibition_name?: string | null;
+            /** Exhibition Starts On */
+            exhibition_starts_on?: string | null;
             /** Expected Return Date */
             expected_return_date?: string | null;
             /** Gstin */
@@ -11776,6 +11916,7 @@ export interface components {
             party_id?: string | null;
             /** Phone */
             phone?: string | null;
+            purpose?: components["schemas"]["ChallanPurpose"] | null;
             /** Reference No */
             reference_no?: string | null;
             /** Remarks */
@@ -11831,6 +11972,8 @@ export interface components {
             /** Closed At */
             closed_at: string | null;
             consignee_party: components["schemas"]["PartyLink"] | null;
+            /** Conversions */
+            conversions?: components["schemas"]["ChallanConversionRead"][];
             /**
              * Created At
              * Format: date-time
@@ -11852,6 +11995,12 @@ export interface components {
             duplicated_from: components["schemas"]["ChallanLink"] | null;
             /** Email */
             email: string | null;
+            /** Exhibition Ends On */
+            exhibition_ends_on?: string | null;
+            /** Exhibition Name */
+            exhibition_name?: string | null;
+            /** Exhibition Starts On */
+            exhibition_starts_on?: string | null;
             /** Expected Return Date */
             expected_return_date: string | null;
             /** Gstin */
@@ -11891,6 +12040,7 @@ export interface components {
             path: string;
             /** Phone */
             phone: string | null;
+            purpose?: components["schemas"]["ChallanPurpose"] | null;
             /** Quantity By Unit */
             quantity_by_unit: {
                 [key: string]: string;
@@ -12018,6 +12168,12 @@ export interface components {
         };
         /** ChallanLineRead */
         ChallanLineRead: {
+            /**
+             * Converted Quantity
+             * @default 0
+             * @example 5760.00
+             */
+            converted_quantity: string;
             /** Custom Product Id */
             custom_product_id: string | null;
             /** Hsn Sac */
@@ -12143,6 +12299,7 @@ export interface components {
             company_name: string;
             /** Destination Label */
             destination_label: string;
+            exhibition?: components["schemas"]["ChallanPrintExhibition"] | null;
             /** Expected Return Date */
             expected_return_date: string | null;
             from_block: components["schemas"]["ChallanPrintParty"];
@@ -12173,6 +12330,15 @@ export interface components {
             /** Watermark */
             watermark: string | null;
         };
+        /** ChallanPrintExhibition */
+        ChallanPrintExhibition: {
+            /** Ends On */
+            ends_on: string | null;
+            /** Name */
+            name: string;
+            /** Starts On */
+            starts_on: string | null;
+        };
         /** ChallanPrintLine */
         ChallanPrintLine: {
             /** Hsn Sac */
@@ -12200,6 +12366,12 @@ export interface components {
             /** Title */
             title: string;
         };
+        /**
+         * ChallanPurpose
+         * @description December scope L3: what a challan is for, beyond its type (NULL: an ordinary movement).
+         * @enum {string}
+         */
+        ChallanPurpose: "exhibition";
         /** ChallanRevisionRead */
         ChallanRevisionRead: {
             /** Document Path */
@@ -12317,6 +12489,12 @@ export interface components {
             /** Destination Party */
             destination_party: string;
             destination_type: components["schemas"]["DestinationType"];
+            /** Exhibition Ends On */
+            exhibition_ends_on?: string | null;
+            /** Exhibition Name */
+            exhibition_name?: string | null;
+            /** Exhibition Starts On */
+            exhibition_starts_on?: string | null;
             /** Expected Return Date */
             expected_return_date: string | null;
             /**
@@ -12334,6 +12512,7 @@ export interface components {
             party: components["schemas"]["PartyLink"] | null;
             /** Path */
             path: string;
+            purpose?: components["schemas"]["ChallanPurpose"] | null;
             /** Quantity By Unit */
             quantity_by_unit: {
                 [key: string]: string;
@@ -12387,6 +12566,12 @@ export interface components {
             destination_warehouse_id?: string | null;
             /** Email */
             email?: string | null;
+            /** Exhibition Ends On */
+            exhibition_ends_on?: string | null;
+            /** Exhibition Name */
+            exhibition_name?: string | null;
+            /** Exhibition Starts On */
+            exhibition_starts_on?: string | null;
             /** Expected Return Date */
             expected_return_date?: string | null;
             /** Expected Version */
@@ -12401,6 +12586,7 @@ export interface components {
             party_id?: string | null;
             /** Phone */
             phone?: string | null;
+            purpose?: components["schemas"]["ChallanPurpose"] | null;
             /** Reference No */
             reference_no?: string | null;
             /** Remarks */
@@ -27959,6 +28145,103 @@ export interface components {
             url: string;
         };
         /**
+         * StageOnOrder
+         * @description Finished goods the factory still has to deliver (open purchase-order lines), per product and warehouse.
+         */
+        StageOnOrder: {
+            /** Design No */
+            design_no: string | null;
+            /**
+             * Product Id
+             * Format: uuid
+             */
+            product_id: string;
+            /** Product Key */
+            product_key: string;
+            /** Product Name */
+            product_name: string;
+            /**
+             * Quantity
+             * @example 5760.00
+             */
+            quantity: string;
+            /** Uom */
+            uom: string | null;
+            /** Warehouse Code */
+            warehouse_code: string | null;
+            /** Warehouse Id */
+            warehouse_id: string | null;
+            /** Warehouse Name */
+            warehouse_name: string | null;
+        };
+        /** StageRow */
+        StageRow: {
+            /** Decor No */
+            decor_no: string | null;
+            /** Design No */
+            design_no: string | null;
+            /** Item Class */
+            item_class: string;
+            /** Location Code */
+            location_code: string;
+            /**
+             * Location Group
+             * @enum {string}
+             */
+            location_group: "warehouse" | "office" | "vendor" | "customer" | "in_transit";
+            /**
+             * Location Id
+             * Format: uuid
+             */
+            location_id: string;
+            /** Location Name */
+            location_name: string;
+            /** Location Type */
+            location_type: string;
+            /** Party Id */
+            party_id: string | null;
+            /** Party Name */
+            party_name: string | null;
+            /**
+             * Product Id
+             * Format: uuid
+             */
+            product_id: string;
+            /** Product Key */
+            product_key: string;
+            /** Product Name */
+            product_name: string;
+            /**
+             * Quantity
+             * @example 5760.00
+             */
+            quantity: string;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "board" | "wip" | "finished";
+            /** Stock Category */
+            stock_category: string | null;
+            /** Uom */
+            uom: string | null;
+            /** Warehouse Code */
+            warehouse_code: string | null;
+            /** Warehouse Id */
+            warehouse_id: string | null;
+            /** Warehouse Name */
+            warehouse_name: string | null;
+        };
+        /** StageTotal */
+        StageTotal: {
+            /** Quantity By Unit */
+            quantity_by_unit: {
+                [key: string]: string;
+            };
+            /** Rows */
+            rows: number;
+        };
+        /**
          * StepKind
          * @enum {string}
          */
@@ -28012,6 +28295,25 @@ export interface components {
             stock_uom_code: string | null;
             /** Track Lots */
             track_lots: boolean | null;
+        };
+        /** StockByStage */
+        StockByStage: {
+            /** Items */
+            items: components["schemas"]["StageRow"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** On Order */
+            on_order: components["schemas"]["StageOnOrder"][];
+            /** On Order Total */
+            on_order_total: number;
+            /** Total */
+            total: number;
+            /** Totals */
+            totals: {
+                [key: string]: components["schemas"]["StageTotal"];
+            };
         };
         /** StockChange */
         StockChange: {
@@ -29380,6 +29682,68 @@ export interface components {
          * @enum {string}
          */
         VendorBillStatus: "draft" | "matched" | "mismatch" | "handed_off" | "cancelled";
+        /** VendorBoardRow */
+        VendorBoardRow: {
+            /**
+             * Converted
+             * @example 5760.00
+             */
+            converted: string;
+            /**
+             * Product Id
+             * Format: uuid
+             */
+            product_id: string;
+            /** Product Key */
+            product_key: string;
+            /** Product Name */
+            product_name: string;
+            /**
+             * Remaining
+             * @example 5760.00
+             */
+            remaining: string;
+            /**
+             * Returned
+             * @example 5760.00
+             */
+            returned: string;
+            /**
+             * Sent
+             * @example 5760.00
+             */
+            sent: string;
+            /** Uom */
+            uom: string;
+        };
+        /** VendorBoards */
+        VendorBoards: {
+            /** Location Code */
+            location_code: string;
+            /**
+             * Location Id
+             * Format: uuid
+             */
+            location_id: string;
+            /**
+             * Party Id
+             * Format: uuid
+             */
+            party_id: string;
+            /** Party Name */
+            party_name: string;
+            /** Party Number */
+            party_number: string;
+            /** Roles */
+            roles: string[];
+            /** Rows */
+            rows: components["schemas"]["VendorBoardRow"][];
+        };
+        /** VendorBoardsReport */
+        VendorBoardsReport: {
+            /** Vendors */
+            vendors: components["schemas"]["VendorBoards"][];
+        };
         /** VendorItemIn */
         VendorItemIn: {
             /** Currency */
@@ -32296,6 +32660,7 @@ export interface operations {
                 date_from?: string | null;
                 date_to?: string | null;
                 pending_returnable?: boolean;
+                purpose?: components["schemas"]["ChallanPurpose"] | null;
                 scope?: string;
                 include_deleted?: boolean;
             };
@@ -32375,6 +32740,7 @@ export interface operations {
                 date_from?: string | null;
                 date_to?: string | null;
                 pending_returnable?: boolean;
+                purpose?: components["schemas"]["ChallanPurpose"] | null;
                 scope?: string;
                 include_deleted?: boolean;
             };
@@ -32450,6 +32816,7 @@ export interface operations {
                 date_from?: string | null;
                 date_to?: string | null;
                 pending_returnable?: boolean;
+                purpose?: components["schemas"]["ChallanPurpose"] | null;
                 scope?: string;
                 include_deleted?: boolean;
             };
@@ -32559,6 +32926,43 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ChallanUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChallanDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    challans_record_challan_conversion: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                challan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChallanConversionCreate"];
             };
         };
         responses: {
@@ -39763,6 +40167,44 @@ export interface operations {
             };
         };
     };
+    inventory_list_stock_by_stage: {
+        parameters: {
+            query?: {
+                stage?: ("board" | "wip" | "finished") | null;
+                location_group?: ("warehouse" | "office" | "vendor" | "customer" | "in_transit") | null;
+                warehouse_id?: string | null;
+                party_id?: string | null;
+                q?: string | null;
+                design?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockByStage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     inventory_create_stock_count: {
         parameters: {
             query?: never;
@@ -40100,6 +40542,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DocumentRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    inventory_list_vendor_boards: {
+        parameters: {
+            query?: {
+                party_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorBoardsReport"];
                 };
             };
             /** @description Validation Error */

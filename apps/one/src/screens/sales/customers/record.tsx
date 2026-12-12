@@ -34,6 +34,7 @@ import { SampleCreateDialog } from "../samples/create-dialog";
 import { countryName, customerHref, ROLE_LABEL, STAGE_LABEL, STAGE_TONE, TYPE_LABEL, type CustomerView } from "./labels";
 import { RecordActivity, RecordFiles, RecordNote } from "./record-collab";
 import { AddContactModal, EditCustomerDrawer } from "./record-forms";
+import { VendorBoardsView } from "~/screens/stock/vendor-boards";
 import { SuppliesView } from "./record-supplies";
 import { ContactsView, OrdersView, OverviewView, QuotationsView, SamplesView } from "./record-views";
 
@@ -84,6 +85,9 @@ function Loaded({ party, view }: { party: PartyDetail; view: CustomerView }) {
   const canSamples = isCustomer && permissionKeys.has("sales.sample.read");
   const canOrders = isCustomer && permissionKeys.has("orders.sales_order.read");
   const canSupplies = isVendor && permissionKeys.has("procurement.vendor_item.read");
+  // December 2026 scope (L3): boards sent to a vendor, fabricator or job worker, and what is still with them
+  const holdsBoards = party.roles.some((role) => role === "vendor" || role === "fabricator" || role === "job_worker");
+  const canBoards = holdsBoards && permissionKeys.has("inventory.stock.read");
   const tradable = isCustomer && !party.archived_at && party.status !== "blocked";
   const canCreateQuote = tradable && permissionKeys.has("sales.quote.create");
   const canCreateSample = tradable && permissionKeys.has("sales.sample.create");
@@ -117,6 +121,7 @@ function Loaded({ party, view }: { party: PartyDetail; view: CustomerView }) {
     samples: canSamples,
     orders: canOrders,
     supplies: canSupplies,
+    boards: canBoards,
     notes: true,
     activity: true,
   };
@@ -130,6 +135,7 @@ function Loaded({ party, view }: { party: PartyDetail; view: CustomerView }) {
     ...(canSamples ? [tab("samples", "Samples", samples.data?.total || undefined)] : []),
     ...(canOrders ? [tab("orders", "Orders", orders.data?.total || undefined)] : []),
     ...(canSupplies ? [tab("supplies", "What they supply")] : []),
+    ...(canBoards ? [tab("boards", "Boards with them")] : []),
     tab("notes", "Notes and files"),
     tab("activity", "Activity"),
   ];
@@ -303,6 +309,7 @@ function Loaded({ party, view }: { party: PartyDetail; view: CustomerView }) {
       {current === "samples" ? <SamplesView party={party} query={samples} create={addSample} /> : null}
       {current === "orders" ? <OrdersView party={party} query={orders} /> : null}
       {current === "supplies" ? <SuppliesView vendorId={party.id} vendorName={party.display_name} defaultCurrency={party.default_currency || null} /> : null}
+      {current === "boards" ? <VendorBoardsView partyId={party.id} partyName={party.display_name} /> : null}
       {current === "notes" ? (
         <div className="grid min-w-0 grid-cols-1 items-start gap-5 lg:grid-cols-2">
           <RecordNote resourceType="parties.party" resourceId={party.id} subject={party.display_name} />

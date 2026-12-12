@@ -18,7 +18,7 @@ from app.core.errors import NotFound
 from app.core.http.authz_decl import requires
 from app.core.http.deps import Actor, IdempotencyKeyHeader
 from app.core.http.pagination import MAX_LIMIT, Page
-from app.modules.inventory import categories
+from app.modules.inventory import categories, stages
 from app.modules.inventory import commands as cmd
 from app.modules.inventory.schemas import (
     AdjustmentCreate,
@@ -723,6 +723,34 @@ def stock_category_totals(
 ) -> dict[str, str]:
     filters = categories.CategoryFilters(warehouse_id=warehouse_id, market=market, design=design)
     return categories.category_totals(actor, filters)
+
+
+# ---- stock by stage and boards at a vendor (December scope L3) ----------------------------------------------------------
+@router.get("/stock-by-stage", openapi_extra=requires(READ))
+def list_stock_by_stage(
+    actor: Actor,
+    stage: Literal["board", "wip", "finished"] | None = None,
+    location_group: Literal["warehouse", "office", "vendor", "customer", "in_transit"] | None = None,
+    warehouse_id: uuid.UUID | None = None,
+    party_id: uuid.UUID | None = None,
+    q: Annotated[str | None, Query(max_length=200)] = None,
+    design: Annotated[str | None, Query(max_length=20)] = None,
+    limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> stages.StockByStage:
+    """Stock per product and location in three stages: boards (raw-material sheets), work in progress (WIP
+    locations; the factory's open orders listed separately as on order) and finished goods (with their category), by
+    location group: warehouses, offices, vendors and customers holding stock, in transit."""
+    filters = stages.StageFilters(stage=stage, location_group=location_group, warehouse_id=warehouse_id,
+                                  party_id=party_id, q=q, design=design)
+    return stages.stock_by_stage(actor, filters, limit=limit, offset=offset)
+
+
+@router.get("/vendor-boards", openapi_extra=requires(READ))
+def list_vendor_boards(actor: Actor, party_id: uuid.UUID | None = None) -> stages.VendorBoardsReport:
+    """Boards at each vendor (or the one ``party_id`` names), from the ledger: sent on job-work and returnable
+    challans, converted against job-work receipts, returned, and still at the vendor."""
+    return stages.vendor_boards(actor, party_id)
 
 
 @router.patch("/warehouses/{warehouse_id}", openapi_extra=requires("inventory.warehouse.manage"))

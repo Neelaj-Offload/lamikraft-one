@@ -14,7 +14,9 @@ from app.core.http.authz_decl import requires
 from app.core.http.deps import Actor, IdempotencyKeyHeader
 from app.core.http.pagination import MAX_LIMIT, Page
 from app.modules.challans import documents, service
+from app.modules.challans.conversions import record_conversion_command
 from app.modules.challans.schemas import (
+    ChallanConversionCreate,
     ChallanCreate,
     ChallanDetail,
     ChallanDuplicate,
@@ -22,6 +24,7 @@ from app.modules.challans.schemas import (
     ChallanLineAdd,
     ChallanLineUpdate,
     ChallanPrint,
+    ChallanPurpose,
     ChallanRevisionRead,
     ChallanRevisionSummary,
     ChallanStatus,
@@ -67,6 +70,7 @@ def _filters(
     date_from: date | None = None,
     date_to: date | None = None,
     pending_returnable: bool = False,
+    purpose: ChallanPurpose | None = None,
     scope: Annotated[str, Query(pattern=r"^(mine|all)$")] = "all",
     include_deleted: bool = False,
 ) -> ChallanFilters:
@@ -82,6 +86,7 @@ def _filters(
         date_from=date_from,
         date_to=date_to,
         pending_returnable=pending_returnable,
+        purpose=purpose,
         scope=scope,
         include_deleted=include_deleted,  # type: ignore[arg-type]
     )
@@ -259,6 +264,24 @@ def transition_challan(
     require ``Idempotency-Key``."""
     with UnitOfWork(actor) as uow:
         detail, replayed = transition_challan_command(uow, challan_id, body)
+    _replayed(response, replayed)
+    return detail
+
+
+@router.post("/challans/{challan_id}/conversions", openapi_extra=requires("challans.challan.transition"))
+def record_challan_conversion(
+    actor: Actor,
+    challan_id: uuid.UUID,
+    body: ChallanConversionCreate,
+    response: Response,
+    idempotency_key: IdempotencyKeyHeader = None,
+) -> ChallanDetail:
+    """Record job-work material as converted by the vendor against a receipt (December scope L3): the boards leave the
+    vendor's holding as consumed, so they no longer count as still out. Requires ``Idempotency-Key``; 422
+    ``excess_conversion`` beyond what is still out; 409 ``not_job_work`` / ``invalid_status``. Closes the challan when
+    nothing is left out."""
+    with UnitOfWork(actor) as uow:
+        detail, replayed = record_conversion_command(uow, challan_id, body)
     _replayed(response, replayed)
     return detail
 

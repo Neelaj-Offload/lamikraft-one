@@ -132,6 +132,9 @@ export function challanActions(challan: ChallanDetail): ChallanActionModel {
 
 const ISSUE_BLOCKED: Record<string, string> = {
   no_lines: "Add at least one line before you issue it.",
+  destination_warehouse_required: "Choose the warehouse the goods go to.",
+  warehouse_required: "Set the warehouse the goods leave from.",
+  lot_required: "Name the lot on every line of a product tracked by lot.",
   original_required: "A return needs the original challan it comes back against.",
   lines_need_original_lines: "Link every line to a line of the original challan.",
 };
@@ -203,4 +206,101 @@ export function lineRequest(form: LineForm): LineCreateRequest | null {
     unit: form.unit,
     ...common,
   };
+}
+
+// ---------------------------------------------------------------------------------------------
+// December 2026 scope (L3): exhibition challans and job-work conversions
+
+export type ChallanPurpose = "exhibition";
+
+export function purposeFrom(raw: string | string[] | undefined): ChallanPurpose | null {
+  return (Array.isArray(raw) ? raw[0] : raw) === "exhibition" ? "exhibition" : null;
+}
+
+/** A challans-list link with the purpose filter added (the shared list state does not carry it). */
+export function withPurpose(href: string, purpose: ChallanPurpose | null): string {
+  if (!purpose) return href;
+  return `${href}${href.includes("?") ? "&" : "?"}purpose=${purpose}`;
+}
+
+/** "20 Oct to 25 Oct 2026", either end optional; dates stay business dates (no zone shift). */
+export function exhibitionDates(starts: string | null | undefined, ends: string | null | undefined, format: (date: string) => string): string | null {
+  const parts = [starts, ends].filter((d): d is string => Boolean(d)).map(format);
+  return parts.length ? parts.join(" to ") : null;
+}
+
+export interface ExhibitionForm {
+  exhibition_name: string;
+  starts_on: string | null;
+  ends_on: string | null;
+  /** The warehouse whose exhibition stock the goods join. */
+  warehouse_id: string | null;
+  /** The warehouse they leave from (empty: the company's default). */
+  source_warehouse_id: string | null;
+  reference_no: string;
+  remarks: string;
+}
+
+export const EMPTY_EXHIBITION: ExhibitionForm = {
+  exhibition_name: "",
+  starts_on: null,
+  ends_on: null,
+  warehouse_id: null,
+  source_warehouse_id: null,
+  reference_no: "",
+  remarks: "",
+};
+
+export function exhibitionProblems(form: ExhibitionForm): Partial<Record<keyof ExhibitionForm, string>> {
+  const out: Partial<Record<keyof ExhibitionForm, string>> = {};
+  if (!form.exhibition_name.trim()) out.exhibition_name = "Name the exhibition. It is printed on the challan.";
+  if (!form.warehouse_id) out.warehouse_id = "Choose the warehouse whose exhibition stock the goods join.";
+  if (form.starts_on && form.ends_on && form.ends_on < form.starts_on) out.ends_on = "The exhibition cannot end before it starts.";
+  return out;
+}
+
+/** The create body of an exhibition challan: a returnable transfer into the warehouse's exhibition stock. */
+export function exhibitionBody(form: ExhibitionForm): Record<string, unknown> {
+  const body: Record<string, unknown> = {
+    challan_type: "transfer",
+    return_type: "returnable",
+    destination_type: "warehouse",
+    purpose: "exhibition",
+    exhibition_name: form.exhibition_name.trim(),
+    destination_warehouse_id: form.warehouse_id,
+  };
+  if (form.starts_on) body.exhibition_starts_on = form.starts_on;
+  if (form.ends_on) {
+    body.exhibition_ends_on = form.ends_on;
+    body.expected_return_date = form.ends_on;
+  }
+  if (form.source_warehouse_id) body.source_warehouse_id = form.source_warehouse_id;
+  if (form.reference_no.trim()) body.reference_no = form.reference_no.trim();
+  if (form.remarks.trim()) body.remarks = form.remarks.trim();
+  return body;
+}
+
+const isPositive = (value: string | undefined) => Boolean(value && /^\d+(\.\d+)?$/.test(value) && /[1-9]/.test(value));
+
+/** The draft Return that brings everything still out on an exhibition challan back to the warehouse (null: nothing out). */
+export function bringBackBody(challan: ChallanDetail): Record<string, unknown> | null {
+  const lines = challan.lines
+    .filter((line) => line.product_id && isPositive(line.outstanding_quantity))
+    .map((line) => ({ line_type: "catalog", product_id: line.product_id, quantity: line.outstanding_quantity, unit: line.unit, original_line_id: line.id }));
+  if (lines.length === 0) return null;
+  return {
+    challan_type: "return",
+    destination_type: "warehouse",
+    destination_party: challan.destination_party,
+    original_challan_id: challan.id,
+    remarks: challan.exhibition_name ? `Back from ${challan.exhibition_name}` : undefined,
+    lines,
+  };
+}
+
+/** Conversion lines from the quantities typed per line (blank or zero lines are left out). */
+export function conversionLines(quantities: Record<string, string>): { line_id: string; quantity: string }[] {
+  return Object.entries(quantities)
+    .filter(([, quantity]) => isPositive(quantity.trim()))
+    .map(([line_id, quantity]) => ({ line_id, quantity: quantity.trim() }));
 }

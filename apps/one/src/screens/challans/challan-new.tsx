@@ -93,6 +93,11 @@ export function ChallanNew() {
         breadcrumb={[{ label: "Operations", href: "/operations" }, { label: "Challans", href: CHALLANS_HOME }, { label: "New" }]}
         title="New challan"
         lead="Say what is moving and where it is going. The draft gets its number when you create it, and the lines go in next."
+        actions={
+          <ButtonLink href={asRoute("/operations/challans/new?purpose=exhibition")} variant="secondary" iconLeft="flag">
+            Send to an exhibition
+          </ButtonLink>
+        }
       />
 
       {!online ? (

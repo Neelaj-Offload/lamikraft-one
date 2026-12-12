@@ -8,10 +8,14 @@ that cannot be issued; ``issue`` re-checks it together with the destination requ
 |---|---|---|
 | Outward | either | Customer, Fabricator, Vendor, Transporter |
 | Inward | non-returnable | any except Warehouse |
-| Return | either (inherits the original) | Customer, Fabricator, Vendor, Transporter, Office |
+| Return | either (inherits the original) | Customer, Fabricator, Vendor, Transporter, Office, Warehouse (exhibition returns) |
 | Job Work | returnable (forced) | Fabricator, Vendor |
-| Transfer | non-returnable | Warehouse, Office |
+| Transfer | non-returnable; returnable only for the purpose ``exhibition`` | Warehouse, Office (exhibition: Warehouse) |
 | Sample | either | any except Warehouse |
+
+December scope L3: an **exhibition** challan is a Transfer with purpose ``exhibition``: returnable, to a Warehouse (its
+EXHIB location). It comes back on a Return challan whose destination is that Warehouse; only a Return against an
+exhibition challan may name a Warehouse destination.
 """
 
 from __future__ import annotations
@@ -43,13 +47,13 @@ POLICY: dict[ChallanType, Rule] = {
     T.INWARD: Rule(frozenset({R.NON_RETURNABLE}), _ALL - {Dt.WAREHOUSE}, R.NON_RETURNABLE),
     T.RETURN: Rule(
         frozenset(R),
-        frozenset({Dt.CUSTOMER, Dt.FABRICATOR, Dt.VENDOR, Dt.TRANSPORTER, Dt.OFFICE}),
+        frozenset({Dt.CUSTOMER, Dt.FABRICATOR, Dt.VENDOR, Dt.TRANSPORTER, Dt.OFFICE, Dt.WAREHOUSE}),
         R.NON_RETURNABLE,
     ),
     T.JOB_WORK: Rule(
         frozenset({R.RETURNABLE}), frozenset({Dt.FABRICATOR, Dt.VENDOR}), R.RETURNABLE, forced_returnable=True
     ),
-    T.TRANSFER: Rule(frozenset({R.NON_RETURNABLE}), frozenset({Dt.WAREHOUSE, Dt.OFFICE}), R.NON_RETURNABLE),
+    T.TRANSFER: Rule(frozenset(R), frozenset({Dt.WAREHOUSE, Dt.OFFICE}), R.NON_RETURNABLE),
     T.SAMPLE: Rule(frozenset(R), _ALL - {Dt.WAREHOUSE}, R.RETURNABLE),
 }
 
@@ -76,12 +80,52 @@ def default_return_type(challan_type: ChallanType) -> ReturnType:
     return POLICY[challan_type].default_return
 
 
+EXHIBITION = "exhibition"
+
+
 def check_combination(
-    challan_type: ChallanType, return_type: ReturnType, destination_type: DestinationType
+    challan_type: ChallanType,
+    return_type: ReturnType,
+    destination_type: DestinationType,
+    *,
+    purpose: str | None = None,
+    original_purpose: str | None = None,
 ) -> list[Problem]:
-    """Problems with the type / return type / destination combination (empty when valid)."""
+    """Problems with the type / return type / destination combination (empty when valid).
+
+    ``purpose`` is the challan's own purpose; ``original_purpose`` the purpose of the challan a Return comes back
+    against (a Warehouse destination is only for returning exhibition goods)."""
     rule = POLICY[challan_type]
     problems: list[Problem] = []
+    if purpose == EXHIBITION:
+        if challan_type != T.TRANSFER:
+            problems.append(Problem("purpose", "exhibition_is_a_transfer", "An exhibition challan is a Transfer"))
+        if return_type != R.RETURNABLE:
+            problems.append(
+                Problem("return_type", "exhibition_must_be_returnable", "Exhibition challans are always returnable")
+            )
+        if destination_type != Dt.WAREHOUSE:
+            problems.append(
+                Problem("destination_type", "exhibition_goes_to_warehouse", "Exhibition stock goes to a warehouse")
+            )
+        return problems
+    if challan_type == T.TRANSFER and return_type == R.RETURNABLE:
+        problems.append(
+            Problem(
+                "return_type",
+                "return_type_not_allowed",
+                "transfer challans are non_returnable (returnable only for an exhibition)",
+            )
+        )
+    if challan_type == T.RETURN and destination_type == Dt.WAREHOUSE and original_purpose != EXHIBITION:
+        problems.append(
+            Problem(
+                "destination_type",
+                "destination_not_allowed",
+                "return challans go to a warehouse only when they bring exhibition goods back",
+            )
+        )
+        return problems
     if return_type not in rule.return_types:
         if rule.forced_returnable:
             problems.append(

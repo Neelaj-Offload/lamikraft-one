@@ -89,6 +89,11 @@ class Challan(TenantEntity, VersionMixin, BranchMixin, Base):
     #: printed remarks
     remarks: Mapped[str | None] = mapped_column(Text, nullable=True)
     expected_return_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    #: December scope L3: ``exhibition`` for a returnable Transfer into a warehouse's EXHIB location (NULL otherwise)
+    purpose: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    exhibition_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    exhibition_starts_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    exhibition_ends_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     original_challan_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("challans_challan.id", ondelete="RESTRICT"), nullable=True
     )
@@ -180,6 +185,17 @@ class Challan(TenantEntity, VersionMixin, BranchMixin, Base):
             "(status <> 'cancelled') OR cancel_reason_code IS NOT NULL", name="cancelled_has_reason"
         ),
         CheckConstraint("(deleted_at IS NULL) OR (status = 'draft')", name="deleted_draft_only"),
+        Index("ix_challans_challan_purpose", "company_id", "purpose"),
+        CheckConstraint("purpose IS NULL OR purpose IN ('exhibition')", name="purpose_values"),
+        CheckConstraint(
+            "purpose IS DISTINCT FROM 'exhibition' OR (challan_type = 'transfer' AND return_type = 'returnable' "
+            "AND destination_type = 'warehouse' AND exhibition_name IS NOT NULL AND btrim(exhibition_name) <> '')",
+            name="exhibition_shape",
+        ),
+        CheckConstraint(
+            "exhibition_starts_on IS NULL OR exhibition_ends_on IS NULL OR exhibition_ends_on >= exhibition_starts_on",
+            name="exhibition_dates_order",
+        ),
     )
 
 
@@ -211,6 +227,10 @@ class ChallanLine(TenantEntity, Base):
     )
     #: running total of quantity returned against this line (maintained from ``challans_return_link``)
     returned_qty: Mapped[Decimal] = mapped_column(Numeric(18, 6), nullable=False, default=Decimal(0))
+    #: December scope L3: job-work quantity the vendor converted (consumed against the job-work receipt; no return)
+    converted_qty: Mapped[Decimal] = mapped_column(
+        Numeric(18, 6), nullable=False, default=Decimal(0), server_default="0"
+    )
     #: Slice 4: explicit non-stock lines once challans post movements
     is_non_stock: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     #: Slice 4: the sales order line this line delivers (its reservation is consumed by the issue posting)
@@ -236,7 +256,10 @@ class ChallanLine(TenantEntity, Base):
         ),
         CheckConstraint("line_no > 0", name="line_no_positive"),
         CheckConstraint("quantity > 0", name="quantity_positive"),
-        CheckConstraint("returned_qty >= 0 AND returned_qty <= quantity", name="returned_within_quantity"),
+        CheckConstraint(
+            "returned_qty >= 0 AND converted_qty >= 0 AND returned_qty + converted_qty <= quantity",
+            name="returned_within_quantity",
+        ),
         CheckConstraint("btrim(item_name) <> ''", name="item_name_not_blank"),
         CheckConstraint("hsn_sac IS NULL OR hsn_sac ~ '^[0-9]{4,8}$'", name="hsn_sac_format"),
         CheckConstraint(
@@ -329,9 +352,41 @@ class ChallanStatusHistory(IdMixin, TenantMixin, Base):
     __table_args__ = (Index("ix_challans_challan_status_history_challan", "challan_id", "occurred_at"),)
 
 
+class ChallanConversion(IdMixin, TenantMixin, Base):
+    """December scope L3: job-work material the vendor converted (consumed against the job-work receipt).
+
+    Append-only; its id is the source of the consume posting (the vendor's holding -> production), so one recorded
+    conversion is one posting. ``lines`` is the validated snapshot ``[{line_id, product_id, quantity, uom_code}]``;
+    the running totals live on ``challans_challan_line.converted_qty``."""
+
+    __tablename__ = "challans_conversion"
+    __append_only__ = True
+
+    challan_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("challans_challan.id", ondelete="RESTRICT"), nullable=False
+    )
+    #: the job-work receipt the conversion is recorded against (inward challan, GRN or the vendor's delivery note)
+    reference: Mapped[str] = mapped_column(String(120), nullable=False)
+    note: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    posting_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("inventory_stock_posting.id", ondelete="RESTRICT"), nullable=True
+    )
+    lines: Mapped[list[Any]] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("app_user.id", ondelete="RESTRICT"), nullable=True
+    )
+
+    __table_args__ = (
+        Index("ix_challans_conversion_challan", "company_id", "challan_id", "created_at"),
+        CheckConstraint("btrim(reference) <> ''", name="reference_not_blank"),
+    )
+
+
 __all__ = [
     "LINE_NO_CONSTRAINT",
     "Challan",
+    "ChallanConversion",
     "ChallanLine",
     "ChallanReturnLink",
     "ChallanRevision",

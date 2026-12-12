@@ -14,6 +14,7 @@ import {
   RETURN_TYPES,
   type BranchLink,
   type Capability,
+  type ChallanConversion,
   type ChallanDetail,
   type ChallanLine,
   type ChallanLink,
@@ -117,6 +118,10 @@ export function parseChallanRow(raw: unknown): ChallanSummaryRow {
     quantity_by_unit: quantities(r.quantity_by_unit),
     outstanding_by_unit: quantities(r.outstanding_by_unit),
     expected_return_date: str(r.expected_return_date),
+    purpose: r.purpose === "exhibition" ? "exhibition" : null,
+    exhibition_name: str(r.exhibition_name),
+    exhibition_starts_on: str(r.exhibition_starts_on),
+    exhibition_ends_on: str(r.exhibition_ends_on),
     owner: user(r.owner) ?? { id: "", display_name: null },
     updated_at: str(r.updated_at) ?? "",
     deleted_at: str(r.deleted_at),
@@ -146,6 +151,7 @@ function parseLine(raw: unknown): ChallanLine {
     remarks: str(r.remarks),
     original_line_id: str(r.original_line_id),
     returned_quantity: dec(r.returned_quantity),
+    converted_quantity: dec(r.converted_quantity),
     outstanding_quantity: dec(r.outstanding_quantity),
   };
 }
@@ -209,9 +215,26 @@ export function parseChallanDetail(raw: unknown): ChallanDetail {
     origin: str(r.origin) ?? "user",
     lines: arr(r.lines).map(parseLine),
     return_links: arr(r.return_links).flatMap((entry) => parseReturnLink(entry) ?? []),
+    conversions: arr(r.conversions).flatMap((entry) => parseConversion(entry) ?? []),
     history: arr(r.history).flatMap((entry) => parseHistory(entry) ?? []),
     capabilities: capabilitiesOf(r.capabilities),
     allowed_transitions: transitionsOf(r.allowed_transitions),
+  };
+}
+
+function parseConversion(raw: unknown): ChallanConversion | null {
+  if (!isObject(raw) || !str(raw.id)) return null;
+  return {
+    id: str(raw.id)!,
+    reference: str(raw.reference) ?? "",
+    note: str(raw.note),
+    lines: arr(raw.lines).flatMap((entry) =>
+      isObject(entry) && str(entry.line_id)
+        ? [{ line_id: str(entry.line_id)!, line_no: entry.line_no == null ? null : int(entry.line_no), item_name: str(entry.item_name), quantity: dec(entry.quantity), unit: str(entry.unit) ?? "" }]
+        : [],
+    ),
+    created_at: str(raw.created_at) ?? "",
+    created_by: user(raw.created_by),
   };
 }
 
@@ -274,6 +297,9 @@ export function parseChallanPrint(raw: unknown): ChallanPrint {
     destination_label: str(r.destination_label) ?? "",
     reference_no: str(r.reference_no),
     expected_return_date: str(r.expected_return_date),
+    exhibition: isObject(r.exhibition) && str(r.exhibition.name)
+      ? { name: str(r.exhibition.name)!, starts_on: str(r.exhibition.starts_on), ends_on: str(r.exhibition.ends_on) }
+      : null,
     company_name: str(r.company_name) ?? "",
     company_lines: strings(r.company_lines),
     not_configured: strings(r.not_configured),

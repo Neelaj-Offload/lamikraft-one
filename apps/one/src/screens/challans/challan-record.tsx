@@ -18,6 +18,7 @@ import { AddLineDrawer, LinesView } from "./lines-view";
 import { NoteView } from "./note-view";
 import { QuantityList, StatusBadge } from "./parts";
 import { ActivityView, DetailsView, Overview, ReturnsView } from "./record-views";
+import { useStockStageActions } from "./stock-stage-actions";
 import { viewHref, type ChallanView } from "./views";
 
 /** A challan: where it stands, its lines, its details, what came back, its history and the team's note. */
@@ -53,6 +54,7 @@ export function ChallanRecord({ challanId, view }: { challanId: string; view: Ch
 function Loaded({ challan, view: asked }: { challan: ChallanDetail; view: ChallanView }) {
   const commands = useChallanCommand(challan.id);
   const actions = useChallanActions(challan, commands);
+  const stageActions = useStockStageActions(challan, commands);
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
   const editable = isEditable(challan);
@@ -65,7 +67,7 @@ function Loaded({ challan, view: asked }: { challan: ChallanDetail; view: Challa
 
   useScreenContribution({ focus: { type: "challans.challan", id: challan.id, version: challan.version } });
 
-  const menu: MenuItem[] = [...actions.menu];
+  const menu: MenuItem[] = [...stageActions.menu, ...(stageActions.menu.length > 0 && actions.menu.length > 0 ? [{ id: "sep-stage", separator: true as const }] : []), ...actions.menu];
   if (editable) {
     const edit: MenuItem[] = [{ id: "edit", label: "Edit details", icon: "edit", isDisabled: offline, onAction: () => setEditing(true) }];
     if (menu.length > 0) edit.push({ id: "sep-edit", separator: true });
@@ -94,6 +96,7 @@ function Loaded({ challan, view: asked }: { challan: ChallanDetail; view: Challa
         status={
           <>
             <StatusBadge status={challan.status} />
+            {challan.purpose === "exhibition" ? <Badge tone="cobalt">Exhibition</Badge> : null}
             {challan.deleted_at ? <Badge tone="ember">Deleted</Badge> : null}
           </>
         }
@@ -123,6 +126,7 @@ function Loaded({ challan, view: asked }: { challan: ChallanDetail; view: Challa
         actions={
           <>
             {primary}
+            {stageActions.bringBack}
             {actions.model.canExport ? (
               <ButtonLink href={asRoute(actions.printHref)} variant="secondary" iconLeft="printer">
                 Print
@@ -200,6 +204,7 @@ function Loaded({ challan, view: asked }: { challan: ChallanDetail; view: Challa
         </>
       ) : null}
       {actions.dialogs}
+      {stageActions.dialogs}
     </Page>
   );
 }

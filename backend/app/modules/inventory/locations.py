@@ -266,6 +266,26 @@ def warehouse_location(uow: UnitOfWork, warehouse_id: uuid.UUID, location_type: 
     return loc
 
 
+def category_location(uow: UnitOfWork, warehouse_id: uuid.UUID, stock_category: str) -> Location:
+    """The warehouse's location for a stock category (``exhibition`` -> EXHIB, ``sample`` -> SAMPLE, ``online`` ->
+    ONLINE; ``inventory`` -> the default STOCK location). 404 when the warehouse has none."""
+    if stock_category == "inventory":
+        return default_location(uow, warehouse_id)
+    loc = uow.session.scalars(
+        select(Location)
+        .where(
+            Location.company_id == uow.actor.company_id,
+            Location.warehouse_id == warehouse_id,
+            Location.stock_category == stock_category,
+            Location.is_active.is_(True),
+        )
+        .order_by(Location.code)
+    ).first()
+    if loc is None:
+        raise NotFound(f"warehouse has no {stock_category} location", code="location_not_found")
+    return loc
+
+
 def locations_by_id(uow: UnitOfWork, ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, Location]:
     wanted = {i for i in ids if i is not None}
     if not wanted:
