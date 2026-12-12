@@ -1,7 +1,8 @@
-"""Stock by category (module 4): one pool split into inventory, sample and exhibition stock, plus what is on order.
+"""Stock by category (module 4): one pool split into inventory, sample, exhibition and online stock, plus on order.
 
-Every warehouse has an ``inventory`` location tree (STOCK and its bins, available to sell) and the ``SAMPLE`` and
-``EXHIB`` locations (stock-bearing, never available to sell). This read sums balances per product and warehouse by
+Every warehouse has an ``inventory`` location tree (STOCK and its bins, available to sell) and the ``SAMPLE``,
+``EXHIB`` and ``ONLINE`` locations (stock-bearing, never available to regular sales; ONLINE is the cartons blocked for
+the marketplaces, December scope L2). This read sums balances per product and warehouse by
 category for finished goods, and adds the quantity still on order from the factory. Purchasing owns purchase orders,
 so it registers the on-order provider (``register_on_order_provider``); inventory never imports procurement.
 Spec: docs/superpowers/specs/2026-11-25-products-stock-design.md
@@ -41,7 +42,7 @@ class CategoryFilters(BaseModel):
     q: Annotated[str, StringConstraints(max_length=200)] | None = None
     warehouse_id: uuid.UUID | None = None
     market: Literal["domestic", "export"] | None = None
-    category: Literal["inventory", "sample", "exhibition"] | None = None
+    category: Literal["inventory", "sample", "exhibition", "online"] | None = None
     design: Annotated[str, StringConstraints(strip_whitespace=True, max_length=20)] | None = None
     #: finished goods only unless asked (raw materials such as PRM, BRW, IP stay out of this view)
     include_all_classes: bool = False
@@ -62,6 +63,7 @@ class CategoryRow(BaseModel):
     inventory: str
     sample: str
     exhibition: str
+    online: str
     total: str
     on_order: str
 
@@ -92,7 +94,8 @@ def stock_by_category(uow: UnitOfWork, filters: CategoryFilters, *, limit: int =
     base = (
         select(P.id, P.product_key, P.product_name, P.design_no, P.decor_no, P.stock_uom_code, P.unit_of_sale,
                W.id, W.code, W.name, W.market, W.country_code,
-               qty("inventory").label("inv"), qty("sample").label("smp"), qty("exhibition").label("exh"))
+               qty("inventory").label("inv"), qty("sample").label("smp"), qty("exhibition").label("exh"),
+               qty("online").label("onl"))
         .select_from(B)
         .join(L, and_(L.id == B.location_id, L.company_id == B.company_id))
         .join(W, and_(W.id == L.warehouse_id, W.company_id == L.company_id))
@@ -115,7 +118,8 @@ def stock_by_category(uow: UnitOfWork, filters: CategoryFilters, *, limit: int =
         CategoryRow(
             product_id=r[0], product_key=r[1], product_name=r[2], design_no=r[3], decor_no=r[4], uom=r[5] or r[6],
             warehouse_id=r[7], warehouse_code=r[8], warehouse_name=r[9], market=r[10], country_code=r[11],
-            inventory=_fmt(r.inv), sample=_fmt(r.smp), exhibition=_fmt(r.exh), total=_fmt(r.inv + r.smp + r.exh),
+            inventory=_fmt(r.inv), sample=_fmt(r.smp), exhibition=_fmt(r.exh), online=_fmt(r.onl),
+            total=_fmt(r.inv + r.smp + r.exh + r.onl),
             on_order=_fmt(on_order.get((r[0], r[7]))),
         )
         for r in rows
@@ -145,7 +149,7 @@ def category_totals(uow: UnitOfWork, filters: CategoryFilters) -> dict[str, str]
         .where(*conds)
         .group_by(L.stock_category)
     ).all()
-    sums = {"inventory": Decimal(0), "sample": Decimal(0), "exhibition": Decimal(0)}
+    sums = {"inventory": Decimal(0), "sample": Decimal(0), "exhibition": Decimal(0), "online": Decimal(0)}
     for category, value in rows:
         sums[category] = Decimal(value)
     return {k: _fmt(v) for k, v in sums.items()}

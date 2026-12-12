@@ -39,10 +39,18 @@ def _sync_job(ctx: Any, payload: dict[str, Any]) -> dict[str, Any]:
     return {"channels": synced}
 
 
+def _on_load() -> None:
+    from app.modules.marketplaces.settlements import file_access
+    from app.platform.files.access import register_file_access
+
+    register_file_access("marketplaces.settlement", file_access)
+
+
 MANIFEST = ModuleManifest(
     name="marketplaces",
     models=("app.modules.marketplaces.models",),
     routers=[_router],
+    on_load=_on_load,
     jobs=[JobDef(SYNC_JOB, _sync_job, queue="default", max_attempts=3)],
     schedules=[ScheduleDef(SYNC_JOB, SYNC_JOB, "interval", interval_seconds=900, enabled_in_dev=False)],
 )

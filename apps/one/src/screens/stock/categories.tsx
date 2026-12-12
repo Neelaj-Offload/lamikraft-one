@@ -47,13 +47,19 @@ import {
 import { categoryHref, type CategoryState } from "./category-state";
 import { StockViews } from "./parts";
 
-export const CATEGORY_LABEL: Record<StockCategory, string> = { inventory: "Inventory", sample: "Sample", exhibition: "Exhibition" };
-const CATEGORY_CODE: Record<StockCategory, string> = { inventory: "STOCK", sample: "SAMPLE", exhibition: "EXHIB" };
-const CATEGORIES: readonly StockCategory[] = ["inventory", "sample", "exhibition"];
+export const CATEGORY_LABEL: Record<StockCategory, string> = { inventory: "Inventory", sample: "Sample", exhibition: "Exhibition", online: "Online" };
+const CATEGORY_CODE: Record<StockCategory, string> = { inventory: "STOCK", sample: "SAMPLE", exhibition: "EXHIB", online: "ONLINE" };
+const CATEGORIES: readonly StockCategory[] = ["inventory", "sample", "exhibition", "online"];
+const CATEGORY_FOOT: Record<StockCategory, string> = {
+  inventory: "Free to sell",
+  sample: "Set aside for samples",
+  exhibition: "At or for exhibitions",
+  online: "Blocked for the marketplaces",
+};
 
 const qtyText = (value: string, uom: string | null | undefined) => (Number(value) === 0 ? "—" : `${Number(value).toLocaleString()}${uom ? ` ${uom}` : ""}`);
 
-/** One stock pool, split into inventory (free to sell), sample and exhibition stock, with what the factory still owes. */
+/** One stock pool, split into inventory (free to sell), sample, exhibition and online stock, with what the factory still owes. */
 export function StockByCategory({ state }: { state: CategoryState }) {
   const router = useRouter();
   const { permissionKeys } = useSession();
@@ -101,6 +107,7 @@ export function StockByCategory({ state }: { state: CategoryState }) {
     { key: "inventory", header: "Inventory", numeric: true, cell: (r) => <span className="lk-tnum">{qtyText(r.inventory, r.uom)}</span> },
     { key: "sample", header: "Sample", numeric: true, cell: (r) => <span className="lk-tnum">{qtyText(r.sample, r.uom)}</span> },
     { key: "exhibition", header: "Exhibition", numeric: true, cell: (r) => <span className="lk-tnum">{qtyText(r.exhibition, r.uom)}</span> },
+    { key: "online", header: "Online", numeric: true, cell: (r) => <span className="lk-tnum">{qtyText(r.online, r.uom)}</span> },
     { key: "on_order", header: "On order", numeric: true, hideOnMobile: true, cell: (r) => <span className="lk-tnum text-ink-2">{qtyText(r.on_order, r.uom)}</span> },
     ...(canMove
       ? [
@@ -123,7 +130,7 @@ export function StockByCategory({ state }: { state: CategoryState }) {
       <PageHeader
         eyebrow="Operations"
         title="Stock by category"
-        lead="One stock pool: inventory you can sell, samples and exhibition pieces, and what the factory still has to deliver."
+        lead="One stock pool: inventory you can sell, samples, exhibition pieces, cartons blocked for the marketplaces, and what the factory still has to deliver."
         actions={
           canOpen ? (
             <Button iconLeft="plus" onPress={() => setOpening((n) => n + 1)}>
@@ -135,13 +142,13 @@ export function StockByCategory({ state }: { state: CategoryState }) {
       <StockViews current="categories" />
 
       <GlassPanel padding="md" className="rise" aria-label="Stock by category at a glance" role="group">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {CATEGORIES.map((c) => (
             <StatTile
               key={c}
               label={CATEGORY_LABEL[c]}
               value={totals.data ? Number(totals.data[c]).toLocaleString() : "…"}
-              foot={c === "inventory" ? "Free to sell" : c === "sample" ? "Set aside for samples" : "At or for exhibitions"}
+              foot={CATEGORY_FOOT[c]}
               href={href({ category: state.category === c ? null : c })}
             />
           ))}
@@ -242,8 +249,8 @@ function MoveStockDialog({ row, onClose }: { row: CategoryRow; onClose: () => vo
   const formId = useId();
   const commands = useResourceCommand(`move:${row.product_id}:${row.warehouse_id}`, CATEGORY_INVALIDATE);
   const { find } = useCategoryLocations();
-  const [from, setFrom] = useState<StockCategory>(Number(row.inventory) > 0 ? "inventory" : Number(row.sample) > 0 ? "sample" : "exhibition");
-  const [to, setTo] = useState<StockCategory>(from === "exhibition" ? "inventory" : "exhibition");
+  const [from, setFrom] = useState<StockCategory>(CATEGORIES.find((c) => Number(row[c]) > 0) ?? "inventory");
+  const [to, setTo] = useState<StockCategory>(from === "inventory" ? "exhibition" : "inventory");
   const [quantity, setQuantity] = useState("1");
   const [error, setError] = useState<string | null>(null);
   const available = Number(row[from]);

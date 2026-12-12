@@ -1,17 +1,20 @@
-"""Marketplaces API (``/api/v1/marketplaces``): channels, listings, simulated orders (Demo) and the sync."""
+"""Marketplaces API (``/api/v1/marketplaces``): channels, listings, simulated orders (Demo), the sync and the
+settlement reports (December scope L2)."""
 
 from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Response
 
 from app.core.http.authz_decl import requires
 from app.core.http.deps import Actor
 from app.modules.marketplaces import service as svc
+from app.modules.marketplaces import settlements as st
 from app.platform.uow import UnitOfWork
 
 router = APIRouter(prefix="/marketplaces", tags=["marketplaces"])
+CSV = "text/csv; charset=utf-8"
 
 
 @router.get("/channels", openapi_extra=requires(svc.READ))
@@ -61,3 +64,41 @@ def sync_channel(actor: Actor, channel_id: uuid.UUID) -> svc.SyncSummary:
     """Fetch new orders (Live), post their stock out, then push the free quantity of every push-enabled listing."""
     with UnitOfWork(actor) as uow:
         return svc.sync_channel(uow, channel_id)
+
+
+# ---- settlement reports ----------------------------------------------------------------------------------------
+@router.get("/settlements/template.csv", openapi_extra=requires(st.READ), response_class=Response,
+            responses={200: {"content": {CSV: {"schema": {"type": "string"}}}}})
+def settlement_template(actor: Actor) -> Response:
+    """The generic settlement template (Pepperfry, the website): order_id, sku, heading, amount, kind, quantity, date."""
+    actor.require(st.READ)
+    return Response(content=st.template_csv(), media_type=CSV, headers={
+        "Content-Disposition": 'attachment; filename="settlement_template.csv"', "Cache-Control": "private, no-store",
+    })
+
+
+@router.get("/channels/{channel_id}/settlements", openapi_extra=requires(st.READ))
+def list_settlements(actor: Actor, channel_id: uuid.UUID) -> list[st.SettlementRead]:
+    """The channel's imported settlement reports, latest period first."""
+    return st.list_settlements(actor, channel_id)
+
+
+@router.post("/channels/{channel_id}/settlements", status_code=201, openapi_extra=requires(st.IMPORT))
+def import_settlement(actor: Actor, channel_id: uuid.UUID, body: st.SettlementImport) -> st.SettlementDetail:
+    """Read an uploaded settlement report (CSV, TXT or XLSX stored with ``POST /files?purpose=import``) with the
+    channel's layout. Every amount keeps its heading; unmapped SKUs are listed. The same file imports once (409)."""
+    with UnitOfWork(actor) as uow:
+        settlement_id = st.import_settlement(uow, channel_id, body).id
+    return st.get_settlement(actor, settlement_id)
+
+
+@router.get("/settlements/{settlement_id}", openapi_extra=requires(st.READ))
+def get_settlement(actor: Actor, settlement_id: uuid.UUID) -> st.SettlementDetail:
+    """Totals, the amount under each heading and the unmapped SKUs."""
+    return st.get_settlement(actor, settlement_id)
+
+
+@router.get("/settlements/{settlement_id}/by-product", openapi_extra=requires(st.READ))
+def settlement_by_product(actor: Actor, settlement_id: uuid.UUID) -> st.SettlementReport:
+    """Per product (and design no): units, gross sales, each deduction heading, other amounts and net payout."""
+    return st.report_by_product(actor, settlement_id)

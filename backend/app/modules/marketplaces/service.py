@@ -1,10 +1,13 @@
-"""Marketplace channels, listings, order import and the stock sync (module 5).
+"""Marketplace channels, listings, order import and the stock sync (module 5, December scope L2).
 
-An imported order moves stock out of the channel warehouse's inventory (STOCK) to the company customer location in
-one posting (source ``marketplace_order``), exactly once per external order. An order whose SKU is not mapped, or
-whose free stock is short, is kept as ``needs_attention`` with the reason. The sync then pushes the free quantity of
-every push-enabled listing; sample and exhibition stock never count as free.
-Spec: docs/superpowers/specs/2026-11-25-marketplace-sync-design.md
+Free quantity for a channel = ONLINE on hand (cartons blocked for the marketplaces) + inventory available to sell in
+the channel's warehouse; sample and exhibition stock never count. An imported order moves stock to the company
+customer location in one posting (source ``marketplace_order``), exactly once per external order, taking the ONLINE
+stock first and then the inventory (STOCK). An order whose SKU is not mapped, or whose free stock is short, is kept as
+``needs_attention`` with the reason. The sync then pushes the free quantity of every push-enabled listing through the
+channel's low-stock rules: below ``pause_below`` it sends 0 (``paused_low_stock``), below ``flag_below`` it sends the
+quantity and flags ``low_stock``, otherwise ``ok``.
+Specs: docs/superpowers/specs/2026-11-25-marketplace-sync-design.md, 2026-12-12-december-scope-design.md (L2)
 """
 
 from __future__ import annotations
@@ -17,14 +20,16 @@ from typing import Annotated, Any, Literal
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy import func, select
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.core.db.base import new_id
 from app.core.errors import AppError, Conflict, NotFound, ValidationFailed
 from app.core.http.capabilities import Capability
+from app.core.money import DecimalStr
 from app.modules.catalogue.models import Product
 from app.modules.inventory.enums import LocationType
 from app.modules.inventory.locations import company_location, default_location
-from app.modules.inventory.models import StockSummary, Warehouse
+from app.modules.inventory.models import Location, StockBalance, StockSummary, Warehouse
 from app.modules.inventory.posting import PostingLine, PostingRequest, post_movement
 from app.modules.marketplaces.adapters import (
     AdapterError,
@@ -41,6 +46,9 @@ READ = "marketplaces.channel.read"
 MANAGE = "marketplaces.channel.manage"
 RUN = "marketplaces.channel.run"
 SOURCE = "marketplace_order"
+ONLINE = "online"
+StockState = Literal["ok", "low_stock", "paused_low_stock"]
+THRESHOLD_MAX = Decimal(1_000_000)
 DEFAULT_CHANNELS = (
     ("amazon_in", "Amazon India", "amazon"),
     ("flipkart", "Flipkart", "flipkart"),
@@ -59,6 +67,9 @@ class ChannelUpdate(BaseModel):
     mode: Literal["demo", "live"] | None = None
     warehouse_id: uuid.UUID | None = None
     is_active: bool | None = None
+    #: low-stock rules: flag a listing below ``flag_below``, push 0 below ``pause_below``
+    flag_below: DecimalStr | None = None
+    pause_below: DecimalStr | None = None
 
 
 class ListingCreate(BaseModel):
@@ -99,7 +110,12 @@ class ListingRead(BaseModel):
     product_type: str | None
     push_stock: bool
     is_active: bool
+    #: ONLINE on hand + inventory available in the channel warehouse
     free_quantity: str
+    #: the part of the free quantity that is ONLINE stock
+    online_quantity: str
+    #: from the last push: ok / low_stock / paused_low_stock (None until the first push)
+    stock_state: StockState | None
     last_pushed_qty: str | None
     last_pushed_at: datetime | None
     last_push_error: str | None
@@ -132,6 +148,10 @@ class ChannelRead(BaseModel):
     last_sync_summary: dict[str, Any] | None
     listing_count: int
     attention_count: int
+    #: active listings flagged low or paused at the last push
+    low_stock_count: int
+    flag_below: str
+    pause_below: str
     version: int
     capabilities: dict[str, Capability]
 
@@ -190,11 +210,43 @@ def _channel(uow: UnitOfWork, channel_id: uuid.UUID, *, lock: bool = False) -> M
     return row
 
 
-def _free(uow: UnitOfWork, product_id: uuid.UUID, warehouse_id: uuid.UUID) -> Decimal:
+def _available(uow: UnitOfWork, product_id: uuid.UUID, warehouse_id: uuid.UUID) -> Decimal:
+    """Inventory available to sell (STOCK and its bins, less reservations)."""
     value = uow.session.scalar(select(StockSummary.available_on_hand).where(
         StockSummary.company_id == uow.actor.company_id, StockSummary.product_id == product_id,
         StockSummary.warehouse_id == warehouse_id))
     return Decimal(value or 0)
+
+
+def _online_location(uow: UnitOfWork, warehouse_id: uuid.UUID) -> Location | None:
+    return uow.session.scalars(select(Location).where(
+        Location.company_id == uow.actor.company_id, Location.warehouse_id == warehouse_id,
+        Location.stock_category == ONLINE, Location.is_active.is_(True)).order_by(Location.code)).first()
+
+
+def _online(uow: UnitOfWork, product_id: uuid.UUID, warehouse_id: uuid.UUID) -> Decimal:
+    """Company-owned stock on hand in the warehouse's ONLINE location(s)."""
+    value = uow.session.scalar(
+        select(func.coalesce(func.sum(StockBalance.quantity), 0)).select_from(StockBalance)
+        .join(Location, Location.id == StockBalance.location_id)
+        .where(StockBalance.company_id == uow.actor.company_id, StockBalance.product_id == product_id,
+               StockBalance.owner_party_id.is_(None), Location.warehouse_id == warehouse_id,
+               Location.stock_category == ONLINE))
+    return max(Decimal(value or 0), Decimal(0))
+
+
+def _free(uow: UnitOfWork, product_id: uuid.UUID, warehouse_id: uuid.UUID) -> Decimal:
+    """What a channel may sell: ONLINE on hand + inventory available in the channel's warehouse."""
+    return _online(uow, product_id, warehouse_id) + _available(uow, product_id, warehouse_id)
+
+
+def stock_state(free: Decimal, flag_below: Decimal, pause_below: Decimal) -> tuple[StockState, Decimal]:
+    """The channel's low-stock rule: (state, quantity to push)."""
+    if free < pause_below:
+        return "paused_low_stock", Decimal(0)
+    if free < flag_below:
+        return "low_stock", free
+    return "ok", free
 
 
 def _channel_read(uow: UnitOfWork, ch: MarketplaceChannel) -> dict[str, Any]:
@@ -203,12 +255,16 @@ def _channel_read(uow: UnitOfWork, ch: MarketplaceChannel) -> dict[str, Any]:
         MarketplaceListing.channel_id == ch.id, MarketplaceListing.is_active.is_(True))) or 0
     attention = uow.session.scalar(select(func.count()).select_from(MarketplaceOrder).where(
         MarketplaceOrder.channel_id == ch.id, MarketplaceOrder.status == "needs_attention")) or 0
+    low = uow.session.scalar(select(func.count()).select_from(MarketplaceListing).where(
+        MarketplaceListing.channel_id == ch.id, MarketplaceListing.is_active.is_(True),
+        MarketplaceListing.stock_state.in_(("low_stock", "paused_low_stock")))) or 0
     manage, run = uow.actor.can(MANAGE), uow.actor.can(RUN)
     return {
         "id": ch.id, "code": ch.code, "name": ch.name, "kind": ch.kind, "mode": ch.mode, "warehouse_id": ch.warehouse_id,
         "warehouse_code": wh_code, "is_active": ch.is_active, "live_available": _live_available(ch.kind),
         "last_synced_at": ch.last_synced_at, "last_sync_summary": ch.last_sync_summary, "listing_count": int(listings),
-        "attention_count": int(attention), "version": ch.version,
+        "attention_count": int(attention), "low_stock_count": int(low), "flag_below": _fmt(ch.flag_below),
+        "pause_below": _fmt(ch.pause_below), "version": ch.version,
         "capabilities": {
             "manage": _cap(manage, "permission_denied"),
             "sync": _cap(run and ch.is_active, "permission_denied" if not run else "inactive"),
@@ -219,10 +275,12 @@ def _channel_read(uow: UnitOfWork, ch: MarketplaceChannel) -> dict[str, Any]:
 
 def _listing_read(uow: UnitOfWork, ln: MarketplaceListing, warehouse_id: uuid.UUID, products: dict[uuid.UUID, tuple[str, str]]) -> ListingRead:
     key, name = products.get(ln.product_id, ("", ""))
+    online = _online(uow, ln.product_id, warehouse_id)
     return ListingRead(
         id=ln.id, channel_id=ln.channel_id, product_id=ln.product_id, product_key=key, product_name=name,
         channel_sku=ln.channel_sku, external_id=ln.external_id, product_type=ln.product_type, push_stock=ln.push_stock,
-        is_active=ln.is_active, free_quantity=_fmt(_free(uow, ln.product_id, warehouse_id)),
+        is_active=ln.is_active, free_quantity=_fmt(online + _available(uow, ln.product_id, warehouse_id)),
+        online_quantity=_fmt(online), stock_state=ln.stock_state,  # type: ignore[arg-type]
         last_pushed_qty=_fmt(ln.last_pushed_qty) if ln.last_pushed_qty is not None else None,
         last_pushed_at=ln.last_pushed_at, last_push_error=ln.last_push_error, version=ln.version,
     )
@@ -279,10 +337,19 @@ def update_channel(uow: UnitOfWork, channel_id: uuid.UUID, data: ChannelUpdate) 
         ch.mode = data.mode
     if data.is_active is not None:
         ch.is_active = data.is_active
+    flag = data.flag_below if data.flag_below is not None else Decimal(ch.flag_below)
+    pause = data.pause_below if data.pause_below is not None else Decimal(ch.pause_below)
+    if flag < 0 or pause < 0 or pause > flag or flag > THRESHOLD_MAX:
+        field = "pause_below" if data.pause_below is not None else "flag_below"
+        raise ValidationFailed(
+            "Pause below must be zero or more and not above Flag below",
+            errors=[{"loc": ["body", field], "msg": "pause_below must be between 0 and flag_below", "code": "thresholds_invalid"}],
+        )
+    ch.flag_below, ch.pause_below = flag.quantize(Decimal("0.000001")), pause.quantize(Decimal("0.000001"))
     ch.updated_at = uow.now()
     uow.flush()
     uow.audit("marketplaces.channel.updated", resource_type="marketplaces.channel", resource_id=ch.id, resource_label=ch.code,
-              details=data.model_dump(mode="json", exclude={"expected_version"}, exclude_none=True))
+                    details=data.model_dump(mode="json", exclude={"expected_version"}, exclude_none=True))
     return ch
 
 
@@ -327,8 +394,9 @@ def import_order(uow: UnitOfWork, ch: MarketplaceChannel, order: ExternalOrder, 
         return None
     skus = {ln.channel_sku: ln for ln in uow.session.scalars(select(MarketplaceListing).where(
         MarketplaceListing.channel_id == ch.id, MarketplaceListing.channel_sku.in_([line.sku for line in order.lines])))}
-    lines = [{"sku": line.sku, "quantity": _fmt(line.quantity), "title": line.title,
-              "product_id": str(skus[line.sku].product_id) if line.sku in skus else None} for line in order.lines]
+    lines: list[dict[str, Any]] = [{"sku": line.sku, "quantity": _fmt(line.quantity), "title": line.title,
+                                    "product_id": str(skus[line.sku].product_id) if line.sku in skus else None}
+                                   for line in order.lines]
     row = MarketplaceOrder(id=new_id(), company_id=uow.actor.company_id, channel_id=ch.id,
                            external_order_id=order.external_order_id, ordered_at=order.ordered_at, status="needs_attention",
                            lines=lines, is_demo=demo)
@@ -339,28 +407,47 @@ def import_order(uow: UnitOfWork, ch: MarketplaceChannel, order: ExternalOrder, 
         unmapped = [line.sku for line in order.lines if line.sku not in skus]
         if unmapped:
             problems.append("SKU not mapped to a product: " + ", ".join(unmapped))
+        wanted: dict[uuid.UUID, Decimal] = {}
         for line in order.lines:
-            if line.sku in skus and _free(uow, skus[line.sku].product_id, ch.warehouse_id) < line.quantity:
-                problems.append(f"Not enough free stock for {line.sku} in the channel warehouse")
+            if line.sku in skus:
+                pid = skus[line.sku].product_id
+                wanted[pid] = wanted.get(pid, Decimal(0)) + line.quantity
+                if _free(uow, pid, ch.warehouse_id) < wanted[pid]:
+                    problems.append(f"Not enough free stock for {line.sku} in the channel warehouse")
         if not order.lines:
             problems.append("The order has no items")
     uow.add(row)
     uow.flush()
     if row.status != "cancelled" and not problems:
         source = default_location(uow, ch.warehouse_id)
+        online = _online_location(uow, ch.warehouse_id)
         customer = company_location(uow, LocationType.CUSTOMER)
         units = dict(uow.session.execute(select(Product.id, func.coalesce(Product.stock_uom_code, Product.unit_of_sale, "pcs"))
                                          .where(Product.id.in_([skus[line.sku].product_id for line in order.lines]))).all())
+        # ONLINE stock first, then the inventory: one posting, a line per (order line, source location)
+        online_left = {pid: _online(uow, pid, ch.warehouse_id) if online else Decimal(0)
+                       for pid in {skus[line.sku].product_id for line in order.lines}}
+        posting_lines: list[PostingLine] = []
+        for line, stored in zip(order.lines, lines, strict=True):
+            pid = skus[line.sku].product_id
+            from_online = min(online_left[pid], line.quantity)
+            online_left[pid] -= from_online
+            stored["from_online"] = _fmt(from_online)
+            uom = units.get(pid) or "pcs"
+            if from_online > 0 and online is not None:
+                posting_lines.append(PostingLine(product_id=pid, quantity=from_online, uom_code=uom,
+                                                 from_location_id=online.id, to_location_id=customer.id))
+            if line.quantity - from_online > 0:
+                posting_lines.append(PostingLine(product_id=pid, quantity=line.quantity - from_online, uom_code=uom,
+                                                 from_location_id=source.id, to_location_id=customer.id))
         try:
             receipt = post_movement(uow, PostingRequest(
                 source_type=SOURCE, source_id=row.id, purpose="dispatch",
-                source_label=f"{ch.name} {order.external_order_id}",
-                lines=tuple(PostingLine(product_id=skus[line.sku].product_id, quantity=line.quantity,
-                                        uom_code=units.get(skus[line.sku].product_id) or "pcs",
-                                        from_location_id=source.id, to_location_id=customer.id) for line in order.lines),
+                source_label=f"{ch.name} {order.external_order_id}", lines=tuple(posting_lines),
             ))
             row.posting_id = receipt.posting.id
             row.status = "posted"
+            flag_modified(row, "lines")
         except AppError as exc:
             problems.append(getattr(exc, "detail", None) or str(exc))
     if problems:
@@ -405,10 +492,12 @@ def sync_channel(uow: UnitOfWork, channel_id: uuid.UUID, *, client: httpx.Client
         for ln in uow.session.scalars(select(MarketplaceListing).where(
                 MarketplaceListing.channel_id == ch.id, MarketplaceListing.push_stock.is_(True),
                 MarketplaceListing.is_active.is_(True))):
-            free = _free(uow, ln.product_id, ch.warehouse_id)
+            state, quantity = stock_state(_free(uow, ln.product_id, ch.warehouse_id), Decimal(ch.flag_below),
+                                          Decimal(ch.pause_below))
+            ln.stock_state = state
             try:
-                adapter.push_quantity(ln.channel_sku, int(free), product_type=ln.product_type)
-                ln.last_pushed_qty, ln.last_pushed_at, ln.last_push_error = free, uow.now(), None
+                adapter.push_quantity(ln.channel_sku, int(quantity), product_type=ln.product_type)
+                ln.last_pushed_qty, ln.last_pushed_at, ln.last_push_error = quantity, uow.now(), None
                 summary.listings_pushed += 1
             except AdapterError as exc:
                 ln.last_push_error = str(exc)[:500]
