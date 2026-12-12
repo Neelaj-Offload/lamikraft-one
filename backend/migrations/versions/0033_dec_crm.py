@@ -5,7 +5,8 @@ Revises: 0032
 Create Date: 2026-12-12 00:00:00+00:00
 
 ``parties_party.market`` (``domestic``, ``export``, NULL = not set) with an index for the list filter; existing
-parties with the customer role are backfilled from their country (IN -> domestic, any other -> export).
+parties with the customer role are backfilled from their country (IN -> domestic, any other -> export, none -> NULL,
+as `lk import leads` derives it).
 ``sales_sample`` gains the status ``in_making`` (between ``requested`` and ``dispatched``) and
 ``making_started_at``; the "dispatched recorded" check treats ``in_making`` like ``requested``.
 Spec: docs/superpowers/specs/2026-12-12-december-scope-design.md (L1)
@@ -47,7 +48,8 @@ def upgrade() -> None:
                 PERFORM set_config('app.company_id', c.id::text, true);
                 UPDATE parties_party
                    SET market = CASE WHEN country_code = 'IN' THEN 'domestic' ELSE 'export' END
-                 WHERE company_id = c.id AND market IS NULL AND 'customer' = ANY(roles);
+                 WHERE company_id = c.id AND market IS NULL AND country_code IS NOT NULL
+                   AND 'customer' = ANY(roles);
             END LOOP;
             PERFORM set_config('app.company_id', '', true);
         END $$;

@@ -29,8 +29,14 @@ four lead owners' emails for the real import; company identity and bank details 
 and taxonomy; leads are kept only in the ERP; new asks include marketplace settlement reports with internal-code ↔
 listing-code mapping, a monthly Tally CSV export (no credit notes, no direct Tally link), today-only vendor POs with
 photos, Crown/Panel Art payment tabs, three-stage stock (board → WIP → finished) by location, a yield calculator,
-delivery challans, an admin activity log and domestic/export lead filters. Some overlap with what exists (module 5
-stock sync, the backend `challans` and `marketplaces` modules): check each against the code before building.
+delivery challans, an admin activity log and domestic/export lead filters.
+
+**Built the same day** (spec `docs/superpowers/specs/2026-12-12-december-scope-design.md`, evidence BUILD_STATE §20):
+seven lanes L1–L7 merged on `lane/crm-leads`, migrations 0033–0039 (no 0036: L3's file was renumbered 0039 so the
+chain stays in order). What still waits on the owner is listed at the end of the spec. Two permission keys use the
+closed verb set instead of the spec's wording: `procurement.payment.create` (record a vendor payment) and
+`expenses.claim.execute` (mark a claim paid). On this machine run pytest with `-p no:hypothesispytest` and leave out
+the 18 test files that import Hypothesis: Smart App Control blocks its native DLL (owner's setting; do not change it).
 
 ## TL;DR — is the app finished?
 

@@ -647,3 +647,70 @@ rotated, password strength), asked again at the next sign-in; MFA-flagged action
 | ruff check, api:check, unit + contract (`-p no:hypothesispytest`), web + one tsc, eslint (changed files), vitest one / web | pass; 755 passed; 11 / 710 passed |
 | Live as sahil after deploy: sign-in → `mfa_enrollment_required`, `can_skip_setup` true → skip → `active`, lead summary | 200; 703 open leads |
 
+
+## 20. Checkpoint 7e — December scope: Phase 1 cut, marketplaces, Tally, purchasing, stock stages (2026-12-12)
+
+Source: the two meeting summaries of 2026-12-12 (`docs/meetings/`, digest "December 2026 decisions"); spec
+`docs/superpowers/specs/2026-12-12-december-scope-design.md`. Seven lanes, each built in its own worktree slot and
+merged on `lane/crm-leads`: L1 `lane/dec-crm`, L2 `lane/dec-marketplaces`, L3 `lane/dec-stock`, L4
+`lane/dec-purchasing`, L5 `lane/dec-finance`, L6 `lane/dec-expenses`, L7 `lane/dec-web`. Migrations 0033, 0034, 0035,
+0037, 0038, 0039 (one chain, one head; there is no 0036 — L3's file was renumbered 0039 at merge).
+
+### Implemented (verified)
+
+- **L7 menu and screens**: Dispatch, Messages, Quality, Reservations, Taxonomy and Credit notes taken out of the menu
+  and every link to them (routes stay registered); Admin group with "Activity log" (`audit.log.read`); sales hub with
+  quotations and proforma invoices side by side, orders below, samples apart; Products group holds Products and Custom
+  products; "Add a design" uploads photos and a specification to every variant, reporting failures per variant; yield
+  calculator `/products/yield-calculator` on the cutting engine (side gap = margin, middle gap = saw gap).
+- **L1 CRM**: `parties_party.market` (domestic / export, backfilled from the country for customers), list filter and
+  form field, `lk import leads` mapping; `POST /parties/parties/{id}/follow-up-draft` (Demo template by default,
+  Anthropic when configured; nothing sent); catalogue-change notices to the sales team in the Inbox (rule family
+  `sales.catalogue_changes`, one per product per day); samples `in_making` and `GET /sales/samples/overview` with an
+  Overview tab.
+- **L2 marketplaces**: per-channel `flag_below` (10) / `pause_below` (5), listing `stock_state`, paused listings push 0;
+  fourth stock category `online` with an ONLINE location per warehouse (pushed stock = ONLINE + free inventory; orders
+  post from ONLINE first); settlement reports uploaded as CSV/XLSX (Amazon flat file v2, Flipkart, generic template),
+  headings kept as written, unmapped SKUs listed, report by product (units, gross, each deduction, net).
+- **L4 purchasing**: `billing_entities` company setting (Crown, Panel Art in the demo world), PO entity tabs with
+  per-entity and combined totals, PO line description and photo, printed PO, vendor payments with allocations to bills
+  and advances to POs, bill payment state, Payables screen by step. The PO date stays server-set (pinned by tests).
+- **L3 stock**: `GET /inventory/stock-by-stage` (board / WIP / finished by holder: warehouses, offices, vendors,
+  customers, in transit), `GET /inventory/vendor-boards`, job-work conversions on challans
+  (`POST /challans/challans/{id}/conversions`) so boards turned into product at a vendor are recorded, exhibition
+  challans (returnable transfer into EXHIB with name and dates).
+- **L5 finance**: CGST + SGST or IGST split stored on issue (place of supply from GSTIN or billing state; missing state
+  treated per the `finance_invoicing` setting and flagged), invoice number pattern setting so it can follow Tally's
+  series, `GET /finance/tally/sales-vouchers.csv` (layout in `docs/runbooks/tally-export.md`, to be confirmed by the
+  accounts team), order margin endpoint and orders-list column (with `pricing.cost.read`).
+- **L6 expenses and P&L**: new module `expenses` (claims with receipt, draft → submitted → approved → paid or rejected,
+  approve and pay tasks in the Inbox, own-scope reads, RLS); `GET /finance/pnl` by month (sales net of credit notes,
+  cost of goods, vendor bills by vendor, paid reimbursements by category, net) with a Finance screen.
+- Integration fixes made while merging: 0034's downgrade now removes ONLINE locations company by company (forced RLS
+  hid them and the downgrade failed); 0033's backfill leaves a party with no country unset, as the leads import does;
+  the sales contract test lists `sales.sample.making_started`.
+
+| Check | Result |
+|---|---|
+| Lane tests (targeted, each lane on its own slot database) | L1 157, L2 23 + 24 contract, L3 159, L4 27 + 38, L5 29 + 8 + 96, L6 16 + 59 + 36 passed; 0 failed |
+| `npm run check -- --keep-going` on the merged branch | 9/10 PASS; `pytest unit + contract` FAIL: Smart App Control blocks `hypothesis/_native*.pyd` (the 14 unit modules that import Hypothesis cannot load) |
+| Unit + contract without those 14 modules, `-p no:hypothesispytest` | 696 passed, 0 failed |
+| Full backend suite without the 18 Hypothesis modules, `-p no:hypothesispytest` (`D:\lk-wt\dec-test-api.log`) | **1777 passed, 7 skipped, 0 failed** (59 min 30 s) |
+| `lk db heads`; lk_wt0 upgrade to 0039 → downgrade to 0032 → upgrade to 0039 | 1; all three pass (after the 0034 fix) |
+| Browser, apps/one on 127.0.0.1:3200 as Sahil (demo world, slice 5) | sales hub, trimmed menu, yield calculator (400 × 300 on 2440 × 1220: 20 pieces, 80.62 % used, ₹120.00 each at ₹2,400), stock by stage, payables with Crown / Panel Art tabs, P&L, reimbursements, samples overview, domestic/export lead filter: all render; every API call 200 |
+
+### Not verified / limits
+
+- The "Export for Tally" panel shows only to holders of `finance.accounting_export.run` (finance); it was not opened in
+  the browser (the demo session could not be switched to Ananya); the CSV is covered by L5's integration tests.
+- The 18 Hypothesis-based test modules did not run on this machine (Smart App Control is the owner's setting).
+- e2e (Playwright) was not run; it drives `apps/web`, not `apps/one`.
+- The yield calculator shows "used" against the whole sheet while the layout drawing's footer gives the engine's figure
+  for the trimmed board (80.62 % vs 81.62 % in the example above); both are labelled.
+- Flipkart settlement columns follow the published report, not a real file; Pepperfry and the website use the generic
+  template. Settlement API pulls, Amazon stock write-back beyond the existing listings patch, the Tally layout, PO
+  sample formats, the Crown / Panel Art payment structure, the rate calculator formula and the cost breakup wait on
+  the owner (spec, "Waits on the owner").
+- Permission keys follow the closed verb set: `procurement.payment.create` (record a vendor payment) and
+  `expenses.claim.execute` (mark a claim paid).
+- Not deployed: the hosted app (Vercel + Supabase) still runs Checkpoint 7d; `main` is not updated or pushed.
