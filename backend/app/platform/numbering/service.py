@@ -47,6 +47,9 @@ def render(template: str, *, seq: int, document_date: date, period: str, tokens:
             return f"{document_date.year % 100:02d}"
         if name == "fy":
             return period
+        if name == "fy_short":
+            # "2026-27" -> "26-27" (financial-year periods only; a calendar or "all" period is used as is)
+            return period[2:] if re.fullmatch(r"\d{4}-\d{2}", period) else period
         if name in tokens:
             value = tokens[name]
             if not re.fullmatch(r"[A-Z0-9]{1,8}", value):
@@ -140,6 +143,51 @@ def allocate(
         if inserted is not None:
             return number
     raise SequenceCollision(f"could not allocate a unique number for {sequence_key}")
+
+
+def configure(
+    uow: UnitOfWork, sequence_key: str, *, format_template: str, reset_policy: str, branch_id: uuid.UUID | None = None
+) -> DocumentSequence:
+    """Point a company's sequence at a new number format / reset policy (a company setting can own its format).
+    Counters are kept per period: numbers already issued are untouched and never reused."""
+    seq = _ensure_sequence(uow, sequence_key, branch_id)
+    if seq.format_template != format_template or seq.reset_policy != reset_policy:
+        seq.format_template = format_template
+        seq.reset_policy = reset_policy
+        uow.session.flush()
+    return seq
+
+
+def next_value(uow: UnitOfWork, sequence_key: str, *, document_date: date) -> tuple[str, int]:
+    """(period key, the value the next allocation will use) without allocating it."""
+    seq = _ensure_sequence(uow, sequence_key, None)
+    period = period_key(seq.reset_policy, document_date, seq.financial_year_start_month)
+    current = uow.session.execute(
+        text("SELECT next_value FROM document_sequence_counter WHERE sequence_id = :s AND period_key = :p"),
+        {"s": seq.id, "p": period},
+    ).scalar()
+    return period, int(current) if current is not None else int(seq.start_value)
+
+
+def advance_to(uow: UnitOfWork, sequence_key: str, *, document_date: date, next_number: int) -> int:
+    """Move the counter of the period containing ``document_date`` forward so the next number is at least
+    ``next_number`` (never backwards: numbers are never reused). Returns the next value after the move."""
+    seq = _ensure_sequence(uow, sequence_key, None)
+    period = period_key(seq.reset_policy, document_date, seq.financial_year_start_month)
+    return int(
+        uow.session.execute(
+            text(
+                """
+                INSERT INTO document_sequence_counter (sequence_id, company_id, period_key, next_value)
+                VALUES (:s, :c, :p, GREATEST(:v, :start))
+                ON CONFLICT (sequence_id, period_key)
+                DO UPDATE SET next_value = GREATEST(document_sequence_counter.next_value, EXCLUDED.next_value)
+                RETURNING next_value
+                """
+            ),
+            {"s": seq.id, "c": uow.actor.company_id, "p": period, "v": next_number, "start": seq.start_value},
+        ).scalar_one()
+    )
 
 
 def preview(uow: UnitOfWork, sequence_key: str, *, document_date: date, tokens: dict[str, str]) -> str:

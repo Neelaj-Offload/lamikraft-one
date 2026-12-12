@@ -2349,6 +2349,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/finance/invoice-series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Invoice Series
+         * @description The invoice number series (the ``finance_invoicing`` setting): pattern, yearly reset, the GST rule for a
+         *     missing state, and the number the next issued invoice gets.
+         */
+        get: operations["finance_get_invoice_series"];
+        /**
+         * Update Invoice Series
+         * @description Change the invoice number pattern / reset and the missing-state rule (recent sign-in; ``expected_version`` is
+         *     the setting's version, 0 while the default applies). ``next_number`` moves this period's counter forward once so
+         *     the series continues from Tally's count (never backwards; numbers are never reused).
+         */
+        put: operations["finance_update_invoice_series"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/finance/invoice-suggestions": {
         parameters: {
             query?: never;
@@ -2501,6 +2528,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/finance/orders/margins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Order Margins
+         * @description Margins of up to 100 visible orders (the orders-list column); orders outside the actor's scope are left out.
+         *     Figures are null (``redacted_fields``) without ``pricing.cost.read``.
+         */
+        get: operations["finance_list_order_margins"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/orders/{order_id}/margin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Order Margin
+         * @description A visible order's margin: revenue (order value net of tax) − cost of record × quantity, margin and margin %;
+         *     lines without a usable cost of record are flagged. Figures are null without ``pricing.cost.read``; never exposed
+         *     to a model.
+         */
+        get: operations["finance_get_order_margin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/finance/quotes/{quote_id}/margin": {
         parameters: {
             query?: never;
@@ -2617,6 +2687,29 @@ export interface paths {
          *     counts that need attention, the accounting and e-invoice integration state and the actor's list capabilities.
          */
         get: operations["finance_get_finance_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/tally/sales-vouchers.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Tally Sales Vouchers
+         * @description Issued invoices of the period as Tally sales vouchers, one row per invoice line (date, voucher type and number,
+         *     party, GSTIN, state, ledger, item, HSN, quantity, rate, taxable value, CGST, SGST, IGST, total). Credit notes are
+         *     not included. ``registered_only`` keeps customers with a GSTIN. Formula-inert CSV; the layout is to be confirmed
+         *     by the accounts team (docs/runbooks/tally-export.md).
+         */
+        get: operations["finance_export_tally_sales_vouchers"];
         put?: never;
         post?: never;
         delete?: never;
@@ -15344,6 +15437,33 @@ export interface components {
             /** Warnings */
             warnings: string[];
         };
+        /**
+         * GstSplitRead
+         * @description Place of supply and the CGST/SGST or IGST split of the invoice tax (December scope L5). ``stored`` is true once
+         *     issued (frozen with the invoice); a draft shows what issue would store with today's data.
+         */
+        GstSplitRead: {
+            cgst: components["schemas"]["Money"] | null;
+            /** Flags */
+            flags: string[];
+            igst: components["schemas"]["Money"] | null;
+            /** Place Of Supply */
+            place_of_supply: string | null;
+            /** Place Of Supply Code */
+            place_of_supply_code: string | null;
+            sgst: components["schemas"]["Money"] | null;
+            /** Stored */
+            stored: boolean;
+            /** Supplier State */
+            supplier_state: string | null;
+            /** Supplier State Code */
+            supplier_state_code: string | null;
+            /**
+             * Treatment
+             * @enum {string}
+             */
+            treatment: "intra_state" | "inter_state" | "export";
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -16052,6 +16172,7 @@ export interface components {
             /** Due Date */
             due_date: string | null;
             gate: components["schemas"]["IssueGate"];
+            gst?: components["schemas"]["GstSplitRead"] | null;
             /** History */
             history: components["schemas"]["InvoiceHistoryRead"][];
             /**
@@ -16141,6 +16262,7 @@ export interface components {
         /** InvoiceLineRead */
         InvoiceLineRead: {
             amount: components["schemas"]["Money"];
+            cgst_amount?: components["schemas"]["Money"] | null;
             /** Challan Id */
             challan_id: string | null;
             /** Challan Line Id */
@@ -16158,6 +16280,7 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            igst_amount?: components["schemas"]["Money"] | null;
             /** Item Code */
             item_code: string | null;
             /** Line No */
@@ -16169,6 +16292,7 @@ export interface components {
              * @example 5760.00
              */
             quantity: string;
+            sgst_amount?: components["schemas"]["Money"] | null;
             /** So Line Id */
             so_line_id: string | null;
             tax_amount: components["schemas"]["Money"] | null;
@@ -16177,6 +16301,56 @@ export interface components {
             unit_price: components["schemas"]["Money"];
             /** Uom Code */
             uom_code: string;
+        };
+        /** InvoiceSeriesRead */
+        InvoiceSeriesRead: {
+            /** Capabilities */
+            capabilities: {
+                [key: string]: components["schemas"]["Capability"];
+            };
+            /** Default Pattern */
+            default_pattern: string;
+            /** Invoice Number Pattern */
+            invoice_number_pattern: string;
+            /**
+             * Invoice Number Reset
+             * @enum {string}
+             */
+            invoice_number_reset: "financial_year" | "never";
+            /**
+             * Missing State Treatment
+             * @enum {string}
+             */
+            missing_state_treatment: "intra_state" | "inter_state";
+            /** Next Document Number */
+            next_document_number: string;
+            /** Next Number */
+            next_number: number;
+            /** Period */
+            period: string;
+            /** Version */
+            version: number;
+        };
+        /** InvoiceSeriesUpdate */
+        InvoiceSeriesUpdate: {
+            /** Expected Version */
+            expected_version: number;
+            /** Invoice Number Pattern */
+            invoice_number_pattern: string;
+            /**
+             * Invoice Number Reset
+             * @default financial_year
+             * @enum {string}
+             */
+            invoice_number_reset: "financial_year" | "never";
+            /**
+             * Missing State Treatment
+             * @default intra_state
+             * @enum {string}
+             */
+            missing_state_treatment: "intra_state" | "inter_state";
+            /** Next Number */
+            next_number?: number | null;
         };
         /**
          * InvoiceStatus
@@ -18655,6 +18829,81 @@ export interface components {
             order_number: string;
             /** Path */
             path: string;
+        };
+        /**
+         * OrderMargin
+         * @description An order's margin: revenue (order value net of tax, costed lines only) − cost of record × quantity
+         *     (restricted: redacted without ``pricing.cost.read``). Lines without a usable cost are counted and flagged.
+         */
+        OrderMargin: {
+            cost?: components["schemas"]["Money"] | null;
+            /**
+             * Currency
+             * @enum {string}
+             */
+            currency: "INR" | "EUR" | "USD" | "GBP";
+            /** Lines */
+            lines: components["schemas"]["OrderMarginLine"][];
+            /** Lines Without Cost */
+            lines_without_cost: number;
+            margin?: components["schemas"]["Money"] | null;
+            /** Margin Percent */
+            margin_percent?: string | null;
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /** Order Number */
+            order_number: string;
+            /** Redacted Fields */
+            redacted_fields?: string[];
+            revenue?: components["schemas"]["Money"] | null;
+        };
+        /** OrderMarginLine */
+        OrderMarginLine: {
+            cost?: components["schemas"]["Money"] | null;
+            /**
+             * Cost Status
+             * @enum {string}
+             */
+            cost_status: "ok" | "missing" | "unit_mismatch" | "currency_mismatch" | "no_product" | "no_price";
+            /** Description */
+            description: string;
+            /** Line No */
+            line_no: number;
+            /**
+             * Quantity
+             * @example 5760.00
+             */
+            quantity: string;
+            revenue?: components["schemas"]["Money"] | null;
+            /** Uom Code */
+            uom_code: string;
+        };
+        /**
+         * OrderMarginSummary
+         * @description One row of the orders-list margin column (same rules as ``OrderMargin``, without the lines).
+         */
+        OrderMarginSummary: {
+            /**
+             * Currency
+             * @enum {string}
+             */
+            currency: "INR" | "EUR" | "USD" | "GBP";
+            /** Lines Without Cost */
+            lines_without_cost: number;
+            margin?: components["schemas"]["Money"] | null;
+            /** Margin Percent */
+            margin_percent?: string | null;
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /** Redacted Fields */
+            redacted_fields?: string[];
+            revenue?: components["schemas"]["Money"] | null;
         };
         /** OrderPartyRef */
         OrderPartyRef: {
@@ -33460,6 +33709,61 @@ export interface operations {
             };
         };
     };
+    finance_get_invoice_series: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceSeriesRead"];
+                };
+            };
+        };
+    };
+    finance_update_invoice_series: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvoiceSeriesUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceSeriesRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     finance_list_invoice_suggestions: {
         parameters: {
             query?: {
@@ -33773,6 +34077,68 @@ export interface operations {
             };
         };
     };
+    finance_list_order_margins: {
+        parameters: {
+            query: {
+                order_id: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderMarginSummary"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    finance_get_order_margin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderMargin"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     finance_get_quote_margin: {
         parameters: {
             query?: never;
@@ -33996,6 +34362,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FinanceSummary"];
+                };
+            };
+        };
+    };
+    finance_export_tally_sales_vouchers: {
+        parameters: {
+            query: {
+                /** @description First document date (inclusive) */
+                from: string;
+                /** @description Last document date (inclusive); at most a year after from */
+                to: string;
+                registered_only?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

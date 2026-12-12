@@ -171,6 +171,10 @@ class InvoiceLineRead(BaseModel):
     product_id: uuid.UUID | None
     #: credit notes: what can still be credited against this invoice line
     creditable_quantity: DecimalStr | None = None
+    #: the line tax split (stored at issue; computed live while a draft); null when no tax was calculated
+    cgst_amount: Money | None = None
+    sgst_amount: Money | None = None
+    igst_amount: Money | None = None
 
 
 class InvoiceHistoryRead(BaseModel):
@@ -221,6 +225,23 @@ class InvoiceSummary(BaseModel):
     created_at: datetime
 
 
+class GstSplitRead(BaseModel):
+    """Place of supply and the CGST/SGST or IGST split of the invoice tax (December scope L5). ``stored`` is true once
+    issued (frozen with the invoice); a draft shows what issue would store with today's data."""
+
+    treatment: Literal["intra_state", "inter_state", "export"]
+    supplier_state_code: str | None
+    supplier_state: str | None
+    place_of_supply_code: str | None
+    place_of_supply: str | None
+    cgst: Money | None
+    sgst: Money | None
+    igst: Money | None
+    #: ``customer_state_missing`` / ``company_state_missing``: the company's missing-state rule decided the treatment
+    flags: list[str]
+    stored: bool
+
+
 class InvoiceDetail(InvoiceSummary):
     billing: dict[str, object]
     payment_due_days: int | None
@@ -246,6 +267,7 @@ class InvoiceDetail(InvoiceSummary):
     version: int
     capabilities: dict[str, Capability]
     allowed_transitions: list[TransitionRead]
+    gst: GstSplitRead | None = None
 
 
 class InvoiceTransitionResult(BaseModel):
@@ -576,3 +598,73 @@ class AccountingStatus(BaseModel):
 InvoiceDetail.model_rebuild()
 InvoiceTransitionResult.model_rebuild()
 ExportRead.model_rebuild()
+
+
+# =====================================================================================================
+# invoice number series (``finance_invoicing`` setting)
+# =====================================================================================================
+class InvoiceSeriesRead(BaseModel):
+    invoice_number_pattern: str
+    invoice_number_reset: Literal["financial_year", "never"]
+    missing_state_treatment: Literal["intra_state", "inter_state"]
+    default_pattern: str
+    #: the numbering period of today (``2026-27`` or ``all``) and what the next issued invoice gets
+    period: str
+    next_number: int
+    next_document_number: str
+    #: the setting's version (0 while the default applies), for ``expected_version``
+    version: int
+    capabilities: dict[str, Capability]
+
+
+class InvoiceSeriesUpdate(BaseModel):
+    model_config = _Body
+
+    expected_version: int = Field(ge=0)
+    invoice_number_pattern: Annotated[str, StringConstraints(strip_whitespace=True, min_length=5, max_length=60)]
+    invoice_number_reset: Literal["financial_year", "never"] = "financial_year"
+    missing_state_treatment: Literal["intra_state", "inter_state"] = "intra_state"
+    #: optional, once: move this period's counter so the next invoice number is at least this (never backwards)
+    next_number: int | None = Field(default=None, ge=1, le=999_999_999)
+
+
+# =====================================================================================================
+# order margin
+# =====================================================================================================
+class OrderMarginLine(BaseModel):
+    line_no: int
+    description: str
+    #: ordered less cancelled
+    quantity: DecimalStr
+    uom_code: str
+    revenue: Annotated[Money | None, COST_GUARD] = None
+    cost: Annotated[Money | None, COST_GUARD] = None
+    cost_status: Literal["ok", "missing", "unit_mismatch", "currency_mismatch", "no_product", "no_price"]
+
+
+class OrderMargin(BaseModel):
+    """An order's margin: revenue (order value net of tax, costed lines only) − cost of record × quantity
+    (restricted: redacted without ``pricing.cost.read``). Lines without a usable cost are counted and flagged."""
+
+    order_id: uuid.UUID
+    order_number: str
+    currency: CurrencyCode
+    revenue: Annotated[Money | None, COST_GUARD] = None
+    cost: Annotated[Money | None, COST_GUARD] = None
+    margin: Annotated[Money | None, COST_GUARD] = None
+    margin_percent: Annotated[DecimalStr | None, COST_GUARD] = None
+    lines_without_cost: int
+    lines: list[OrderMarginLine]
+    redacted_fields: list[str] = Field(default_factory=list)
+
+
+class OrderMarginSummary(BaseModel):
+    """One row of the orders-list margin column (same rules as ``OrderMargin``, without the lines)."""
+
+    order_id: uuid.UUID
+    currency: CurrencyCode
+    revenue: Annotated[Money | None, COST_GUARD] = None
+    margin: Annotated[Money | None, COST_GUARD] = None
+    margin_percent: Annotated[DecimalStr | None, COST_GUARD] = None
+    lines_without_cost: int
+    redacted_fields: list[str] = Field(default_factory=list)

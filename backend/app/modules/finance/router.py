@@ -22,7 +22,18 @@ from app.core.errors import NotFound
 from app.core.http.authz_decl import requires
 from app.core.http.deps import Actor, IdempotencyKeyHeader
 from app.core.http.pagination import MAX_LIMIT, Page
-from app.modules.finance import accounting, ageing, config, documents, invoices, margin, receipts, suggestions
+from app.modules.finance import (
+    accounting,
+    ageing,
+    config,
+    documents,
+    invoices,
+    margin,
+    receipts,
+    series,
+    suggestions,
+    tally,
+)
 from app.modules.finance import common as c
 from app.modules.finance.enums import DocType, InvoiceStatus, ReceiptStatus, SuggestionStatus
 from app.modules.finance.models import Invoice, Receipt
@@ -41,10 +52,14 @@ from app.modules.finance.schemas import (
     InvoiceCreate,
     InvoiceDetail,
     InvoiceFilters,
+    InvoiceSeriesRead,
+    InvoiceSeriesUpdate,
     InvoiceSummary,
     InvoiceTransition,
     InvoiceTransitionResult,
     InvoiceUpdate,
+    OrderMargin,
+    OrderMarginSummary,
     QuoteMargin,
     ReceiptCreate,
     ReceiptDetail,
@@ -493,6 +508,44 @@ def reconcile_accounting_export(
     return _run(actor, response, f"finance.accounting_export.reconcile:{export_id}", body, run, ExportRead)
 
 
+@router.get(
+    "/tally/sales-vouchers.csv", openapi_extra=requires(c.EXPORT_RUN), response_class=Response,
+    responses={200: {"content": {"text/csv": {}}}},
+)
+def export_tally_sales_vouchers(
+    actor: Actor,
+    date_from: Annotated[date, Query(alias="from", description="First document date (inclusive)")],
+    date_to: Annotated[date, Query(alias="to", description="Last document date (inclusive); at most a year after from")],
+    registered_only: bool = False,
+) -> Response:
+    """Issued invoices of the period as Tally sales vouchers, one row per invoice line (date, voucher type and number,
+    party, GSTIN, state, ledger, item, HSN, quantity, rate, taxable value, CGST, SGST, IGST, total). Credit notes are
+    not included. ``registered_only`` keeps customers with a GSTIN. Formula-inert CSV; the layout is to be confirmed
+    by the accounts team (docs/runbooks/tally-export.md)."""
+    with UnitOfWork(actor) as uow:
+        name, content = tally.export(uow, date_from, date_to, registered_only=registered_only)
+    return _file(content, name, "text/csv; charset=utf-8", inline=False)
+
+
+@router.get("/invoice-series", openapi_extra=requires(c.INVOICE_READ))
+def get_invoice_series(actor: Actor) -> InvoiceSeriesRead:
+    """The invoice number series (the ``finance_invoicing`` setting): pattern, yearly reset, the GST rule for a
+    missing state, and the number the next issued invoice gets."""
+    with UnitOfWork(actor) as uow:
+        return series.read(uow)
+
+
+@router.put("/invoice-series", openapi_extra=requires(c.CONFIG_MANAGE))
+def update_invoice_series(
+    actor: Actor, body: InvoiceSeriesUpdate, idempotency_key: IdempotencyKeyHeader = None
+) -> InvoiceSeriesRead:
+    """Change the invoice number pattern / reset and the missing-state rule (recent sign-in; ``expected_version`` is
+    the setting's version, 0 while the default applies). ``next_number`` moves this period's counter forward once so
+    the series continues from Tally's count (never backwards; numbers are never reused)."""
+    with UnitOfWork(actor) as uow:
+        return series.update(uow, body)
+
+
 # =====================================================================================================
 # margin
 # =====================================================================================================
@@ -502,6 +555,25 @@ def get_quote_margin(actor: Actor, quote_id: uuid.UUID) -> QuoteMargin:
     without ``pricing.cost.read``. Never exposed to a model."""
     with UnitOfWork(actor) as uow:
         return margin.quote_margin(uow, quote_id)
+
+
+@router.get("/orders/margins", openapi_extra=requires("orders.sales_order.read"))
+def list_order_margins(
+    actor: Actor, order_id: Annotated[list[uuid.UUID], Query(max_length=margin.MAX_BATCH)]
+) -> list[OrderMarginSummary]:
+    """Margins of up to 100 visible orders (the orders-list column); orders outside the actor's scope are left out.
+    Figures are null (``redacted_fields``) without ``pricing.cost.read``."""
+    with UnitOfWork(actor) as uow:
+        return margin.order_margins(uow, order_id)
+
+
+@router.get("/orders/{order_id}/margin", openapi_extra=requires("orders.sales_order.read"))
+def get_order_margin(actor: Actor, order_id: uuid.UUID) -> OrderMargin:
+    """A visible order's margin: revenue (order value net of tax) − cost of record × quantity, margin and margin %;
+    lines without a usable cost of record are flagged. Figures are null without ``pricing.cost.read``; never exposed
+    to a model."""
+    with UnitOfWork(actor) as uow:
+        return margin.order_margin(uow, order_id)
 
 
 __all__ = ["router"]
