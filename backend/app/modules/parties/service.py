@@ -279,6 +279,7 @@ def create_party(uow: UnitOfWork, data: PartyCreate, *, origin: str | None = Non
         search_text="",
         website=data.website,
         requirement=data.requirement,
+        market=data.market.value if data.market else None,
     )
     if is_lead:
         party.lead_source_code = source
@@ -495,6 +496,7 @@ def _summary(
         "priority": party.priority,
         "temperature": party.temperature,
         "next_follow_up_on": party.next_follow_up_on,
+        "market": party.market,
     }
 
 
@@ -559,13 +561,14 @@ def _detail(uow: UnitOfWork, party: Party) -> PartyDetail:
 
 
 def lead_capabilities(uow: UnitOfWork, party: Party, *, can_update: bool) -> dict[str, Capability]:
-    """``change_stage`` (parties.party.update on an open or lost lead) and ``log_activity`` (parties.activity.create)."""
+    """``change_stage`` (parties.party.update on an open or lost lead), ``log_activity`` (parties.activity.create) and
+    ``draft_follow_up`` (the same: a draft is read plus the right to log what was sent)."""
     if party.lead_stage is None:
         no = Capability(allowed=False, reason_code="not_a_lead")
-        return {"change_stage": no, "log_activity": no}
+        return {"change_stage": no, "log_activity": no, "draft_follow_up": no}
     if party.archived_at is not None:
         archived = Capability(allowed=False, reason_code="archived")
-        return {"change_stage": archived, "log_activity": archived}
+        return {"change_stage": archived, "log_activity": archived, "draft_follow_up": archived}
     if not can_update:
         stage = Capability(allowed=False, reason_code="permission_denied")
     elif party.lead_stage == "won":
@@ -574,7 +577,7 @@ def lead_capabilities(uow: UnitOfWork, party: Party, *, can_update: bool) -> dic
         stage = Capability(allowed=True)
     can_log = uow.repo(Party).can(party, "read") and uow.actor.can("parties.activity.create")
     log = Capability(allowed=can_log, reason_code=None if can_log else "permission_denied")
-    return {"change_stage": stage, "log_activity": log}
+    return {"change_stage": stage, "log_activity": log, "draft_follow_up": log}
 
 
 def _archive_capability(uow: UnitOfWork, party: Party, *, archived: bool) -> Capability:
@@ -656,6 +659,8 @@ def _filter_conditions(f: PartyFilters, today: date | None = None) -> list[Colum
         conds.append(Party.priority == f.priority.value)
     if f.temperature:
         conds.append(Party.temperature == f.temperature.value)
+    if f.market:
+        conds.append(Party.market == f.market.value)
     if f.follow_up and today is not None:
         if f.follow_up == "overdue":
             conds.append(Party.next_follow_up_on < today)

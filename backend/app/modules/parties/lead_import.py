@@ -11,6 +11,9 @@ Two halves:
   (empty fields, new contacts, new note lines); stage, priority, temperature, owner and activities changed in the
   app are never overwritten. A dry run performs the same writes and rolls them back.
 
+The market (domestic or export) comes from a ``Market`` column when the sheet has one (``Domestic`` / ``Export``,
+also ``Dom`` / ``Exp``); otherwise it is derived from the country (India is domestic, any other country export).
+
 Spec: docs/superpowers/specs/2026-11-25-leads-module-design.md ("Import").
 """
 
@@ -33,8 +36,10 @@ from app.modules.parties.schemas import (
     ContactIn,
     LeadSourceCreate,
     LeadStageChange,
+    Market,
     PartyCreate,
     PartyUpdate,
+    market_for_country,
 )
 from app.platform.uow import UnitOfWork
 
@@ -75,6 +80,13 @@ SOURCE_ALIASES: dict[str, str] = {
     "visiting card": "visiting_card",
     "visiting cards": "visiting_card",
 }
+#: sheet values of a Market column (lower-cased, letters only) → the market
+MARKET_VALUES: dict[str, Market] = {
+    "domestic": Market.DOMESTIC, "dom": Market.DOMESTIC, "india": Market.DOMESTIC, "local": Market.DOMESTIC,
+    "export": Market.EXPORT, "exp": Market.EXPORT, "international": Market.EXPORT, "overseas": Market.EXPORT,
+}
+#: header keys (``_key``) that hold the market
+MARKET_HEADERS = ("market", "domesticexport", "domesticorexport", "marketdomesticexport")
 #: words kept in capitals when a sheet label is turned into a display label
 ACRONYMS = {"NRA", "HKTDC", "CIFF", "HORECA", "USA", "UK"}
 
@@ -141,6 +153,8 @@ class SheetRow:
     contacts: list[SheetContact]
     address: dict[str, str | None] | None
     notes: list[str] = field(default_factory=list)
+    #: from the Market column, else derived from the country
+    market: Market | None = None
 
 
 @dataclass
@@ -358,6 +372,14 @@ def _row(
         issues.append(RowIssue(row_no, company, "warning", f"Create date not understood: {values[created_raw_idx]}"))
     action = _cell(values, single, "leadaction")
     owner = _cell(values, single, "asignto") or _cell(values, single, "assignto")
+    market = market_for_country(code)
+    raw_market = next((m for m in (_cell(values, single, h) for h in MARKET_HEADERS) if m), None)
+    if raw_market:
+        explicit = MARKET_VALUES.get(re.sub(r"[^a-z]", "", raw_market.lower()))
+        if explicit is None:
+            issues.append(RowIssue(row_no, company, "warning", f"Market not understood, taken from the country: {raw_market}"))
+        else:
+            market = explicit
     return SheetRow(
         row_no=row_no,
         company=company,
@@ -373,6 +395,7 @@ def _row(
         contacts=contacts,
         address=address,
         notes=notes,
+        market=market,
     )
 
 
@@ -504,6 +527,7 @@ def apply_rows(
                     interests=row.interests,  # type: ignore[arg-type]
                     requirement=row.requirement,
                     first_contact_on=row.first_contact_on,
+                    market=row.market,
                 ),
                 origin="import",
             )
@@ -531,6 +555,8 @@ def _fill(uow: UnitOfWork, party: Party, row: SheetRow, code: str | None) -> boo
         fields["interests"] = row.interests
     if party.requirement is None and row.requirement:
         fields["requirement"] = row.requirement
+    if party.market is None and row.market is not None:
+        fields["market"] = row.market
     if row.first_contact_on and (party.first_contact_on is None or row.first_contact_on < party.first_contact_on):
         fields["first_contact_on"] = row.first_contact_on
     current = list(
