@@ -105,6 +105,23 @@ export function Overview({ challan }: { challan: ChallanDetail }) {
       ) : null,
     },
     {
+      label: "Exhibition",
+      value:
+        challan.purpose === "exhibition" && challan.exhibition_name ? (
+          <>
+            {challan.exhibition_name}
+            {challan.exhibition_starts_on || challan.exhibition_ends_on ? (
+              <span className="text-ink-3">
+                {" · "}
+                {challan.exhibition_starts_on ? <DateText value={challan.exhibition_starts_on} style="business" /> : null}
+                {challan.exhibition_starts_on && challan.exhibition_ends_on ? " to " : null}
+                {challan.exhibition_ends_on ? <DateText value={challan.exhibition_ends_on} style="business" /> : null}
+              </span>
+            ) : null}
+          </>
+        ) : null,
+    },
+    {
       label: "Copied from",
       value: challan.duplicated_from ? (
         <TextLink href={asRoute(challan.duplicated_from.path)}>
@@ -267,6 +284,7 @@ export function ReturnsView({ challan }: { challan: ChallanDetail }) {
   const unitOf = (lineId: string) => challan.lines.find((line) => line.id === lineId)?.unit ?? "";
   return (
     <div className="stack">
+      {challan.challan_type === "job_work" ? <ConversionsPanel challan={challan} /> : null}
       <div className="flex min-w-0 flex-col gap-1">
         <h2 className="t-h3">Returns</h2>
         <p className="t-body-sm text-ink-3">
@@ -315,6 +333,49 @@ export function ReturnsView({ challan }: { challan: ChallanDetail }) {
         )}
       </GlassPanel>
     </div>
+  );
+}
+
+/** December 2026 scope (L3): job-work boards the vendor used, each recorded against their receipt. */
+function ConversionsPanel({ challan }: { challan: ChallanDetail }) {
+  const conversions = challan.conversions ?? [];
+  return (
+    <>
+      <div className="flex min-w-0 flex-col gap-1">
+        <h2 className="t-h3">Converted by the vendor</h2>
+        <p className="t-body-sm text-ink-3">Boards used for the job do not come back. Each is recorded against the vendor&apos;s receipt.</p>
+      </div>
+      <GlassPanel padding="none" className="rise min-w-0 overflow-hidden">
+        {conversions.length === 0 ? (
+          <EmptyState compact icon="hammer" title="Nothing converted yet" text="Record converted boards from the More menu once the vendor delivers the job." />
+        ) : (
+          <ul className="m-0 flex list-none flex-col p-0">
+            {conversions.map((conversion, index) => (
+              <li key={conversion.id} className="rise-plain flex min-w-0 flex-wrap items-center gap-4 border-line px-5 py-4 [&:not(:first-child)]:border-t" style={stagger(index)}>
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="t-label text-ink">
+                    Against receipt <Code>{conversion.reference}</Code>
+                  </span>
+                  <span className="t-caption text-ink-3">
+                    <DateText value={conversion.created_at} style="dayTime" />
+                    {conversion.created_by?.display_name ? ` · ${conversion.created_by.display_name}` : null}
+                    {conversion.note ? ` · ${conversion.note}` : null}
+                  </span>
+                </span>
+                <span className="flex flex-col items-end gap-0.5">
+                  {conversion.lines.map((line) => (
+                    <span key={line.line_id} className="t-label lk-tnum text-ink">
+                      {line.line_no ? `Line ${line.line_no}: ` : null}
+                      <Qty value={{ value: line.quantity, uom: line.unit }} />
+                    </span>
+                  ))}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </GlassPanel>
+    </>
   );
 }
 

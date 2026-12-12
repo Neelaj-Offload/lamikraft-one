@@ -99,6 +99,11 @@ export interface ChallanSummaryRow {
   quantity_by_unit: QuantityByUnit;
   outstanding_by_unit: QuantityByUnit;
   expected_return_date: string | null;
+  /** December scope L3: "exhibition" for a returnable transfer into a warehouse's exhibition stock. */
+  purpose?: "exhibition" | null;
+  exhibition_name?: string | null;
+  exhibition_starts_on?: string | null;
+  exhibition_ends_on?: string | null;
   owner: UserRef;
   updated_at: string;
   deleted_at: string | null;
@@ -120,7 +125,19 @@ export interface ChallanLine {
   remarks: string | null;
   original_line_id: string | null;
   returned_quantity: string;
+  /** December scope L3: job-work quantity the vendor converted (not coming back). */
+  converted_quantity?: string;
   outstanding_quantity: string;
+}
+
+/** December scope L3: job-work material recorded as converted by the vendor against a receipt. */
+export interface ChallanConversion {
+  id: string;
+  reference: string;
+  note: string | null;
+  lines: { line_id: string; line_no: number | null; item_name: string | null; quantity: string; unit: string }[];
+  created_at: string;
+  created_by: UserRef | null;
 }
 
 export interface ReturnLink {
@@ -170,6 +187,7 @@ export interface ChallanDetail extends ChallanSummaryRow {
   origin: string;
   lines: ChallanLine[];
   return_links: ReturnLink[];
+  conversions?: ChallanConversion[];
   history: HistoryEntry[];
   capabilities: Record<string, Capability>;
   allowed_transitions: TransitionOption[];
@@ -219,6 +237,7 @@ export interface ChallanPrint {
   destination_label: string;
   reference_no: string | null;
   expected_return_date: string | null;
+  exhibition?: { name: string; starts_on: string | null; ends_on: string | null } | null;
   company_name: string;
   company_lines: string[];
   not_configured: string[];

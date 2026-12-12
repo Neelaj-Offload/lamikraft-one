@@ -69,6 +69,17 @@ export const extraRoutes: readonly RouteDefinition[] = [
     access: "session",
   },
   {
+    // December 2026 scope (docs/superpowers/specs/2026-12-12-december-scope-design.md, L3): board, WIP, finished.
+    id: "operations-stock-stages",
+    path: "/operations/inventory/stages",
+    label: "Stock by stage",
+    area: "operations",
+    navGroup: null,
+    mobileTab: "work",
+    requiredPermission: "inventory.",
+    access: "session",
+  },
+  {
     id: "operations-factory-orders",
     path: "/operations/inventory/factory-orders",
     label: "Factory orders",

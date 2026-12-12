@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { challanCsvHref, CHALLANS_PAGE_SIZE, fetchChallans, fetchChallanSummary } from "@/features/challans/api";
+import { challanCsvHref, challanFilterQuery, challanListQuery, CHALLANS_PAGE_SIZE, type ChallanListParams } from "@/features/challans/api";
 import {
   challanListHref,
   challanListParams,
@@ -12,10 +12,12 @@ import {
   challanSummaryQueryKey,
   type ChallanListState,
 } from "@/features/challans/list-state";
+import { parseChallanPage, parseChallanSummary } from "@/features/challans/parse";
 import { CHALLAN_STATUSES, CHALLAN_TYPES, DESTINATION_TYPES, type ChallanSummaryRow } from "@/features/challans/types";
+import { api, requestUntyped } from "@/lib/api/client";
 import { useScreenContribution } from "@/features/assistant/screen-context-store";
 import { useSession } from "@/lib/session/context";
-import { asRoute, challanStatus, DESTINATION_LABEL, RETURN_LABEL, TYPE_LABEL } from "~/data/challans";
+import { asRoute, challanStatus, DESTINATION_LABEL, RETURN_LABEL, TYPE_LABEL, withPurpose, type ChallanPurpose } from "~/data/challans";
 import { Page, PageHeader } from "~/shell/page";
 import { ErrorBlock } from "~/shell/states";
 import {
@@ -39,6 +41,18 @@ import {
 import { QuantityList, StatusBadge } from "./parts";
 
 const ANY = "any";
+const LIST_PATH = "/api/v1/challans/challans";
+
+/** The list and its counts with the December 2026 purpose filter (exhibition challans) added to the shared query. */
+async function fetchList(params: ChallanListParams, purpose: ChallanPurpose | null, signal?: AbortSignal) {
+  const query = { ...challanListQuery(params), purpose: purpose ?? undefined };
+  return parseChallanPage(await requestUntyped<unknown>(api, "get", LIST_PATH, { params: { query }, signal }));
+}
+
+async function fetchSummary(params: ChallanListParams, purpose: ChallanPurpose | null, signal?: AbortSignal) {
+  const query = { ...challanFilterQuery(params), purpose: purpose ?? undefined };
+  return parseChallanSummary(await requestUntyped<unknown>(api, "get", `${LIST_PATH}/summary`, { params: { query }, signal }));
+}
 
 function columns(scope: ChallanListState["scope"]): Column<ChallanSummaryRow>[] {
   return [
@@ -64,8 +78,15 @@ function columns(scope: ChallanListState["scope"]): Column<ChallanSummaryRow>[] 
       header: "Going to",
       cell: (challan) => (
         <span className="flex min-w-0 flex-col gap-0.5">
-          <span className="truncate text-ink" title={challan.destination_party}>
-            {challan.destination_party}
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="truncate text-ink" title={challan.destination_party}>
+              {challan.destination_party}
+            </span>
+            {challan.purpose === "exhibition" ? (
+              <Badge size="sm" tone="cobalt">
+                Exhibition
+              </Badge>
+            ) : null}
           </span>
           <span className="t-caption truncate text-ink-3">
             {[DESTINATION_LABEL[challan.destination_type] ?? challan.destination_type, challan.reference_no ? `Ref. ${challan.reference_no}` : null].filter(Boolean).join(" · ")}
@@ -118,28 +139,29 @@ function columns(scope: ChallanListState["scope"]): Column<ChallanSummaryRow>[] 
 }
 
 /** Challans: every delivery document. Search, quick view, filters, scope and page all live in the URL. */
-export function ChallanList({ state }: { state: ChallanListState }) {
+export function ChallanList({ state, purpose = null }: { state: ChallanListState; purpose?: ChallanPurpose | null }) {
   const router = useRouter();
   const { permissionKeys } = useSession();
   const [text, setText] = useState(state.q);
   const params = challanListParams(state);
-  const query = useQuery({ queryKey: challanListQueryKey(state), queryFn: ({ signal }) => fetchChallans(params, signal) });
+  const query = useQuery({ queryKey: [...challanListQueryKey(state), { purpose }], queryFn: ({ signal }) => fetchList(params, purpose, signal) });
 
   // The quick views each replace date, status and "still out", so their counts are taken without those three.
   const base: ChallanListState = { ...state, period: null, pending: false, status: null, offset: 0 };
   const summary = useQuery({
-    queryKey: challanSummaryQueryKey(base),
-    queryFn: ({ signal }) => fetchChallanSummary(challanSummaryParams(base), signal),
+    queryKey: [...challanSummaryQueryKey(base), { purpose }],
+    queryFn: ({ signal }) => fetchSummary(challanSummaryParams(base), purpose, signal),
     staleTime: 30_000,
   });
 
-  const href = (next: Partial<ChallanListState>) => asRoute(challanListHref({ ...state, offset: 0, ...next }));
+  const href = (next: Partial<ChallanListState>, nextPurpose: ChallanPurpose | null = purpose) =>
+    asRoute(withPurpose(challanListHref({ ...state, offset: 0, ...next }), nextPurpose));
   const quick = (next: Partial<ChallanListState>) => href({ period: null, pending: false, status: null, ...next });
   const go = (next: Partial<ChallanListState>) => router.push(href(next));
 
   const canCreate = permissionKeys.has("challans.challan.create");
   const canExport = permissionKeys.has("challans.challan.export");
-  const filtered = Boolean(state.q.trim() || state.status || state.type || state.destination || state.period || state.pending);
+  const filtered = Boolean(state.q.trim() || state.status || state.type || state.destination || state.period || state.pending || purpose);
   const limit = query.data?.limit || CHALLANS_PAGE_SIZE;
   const total = query.data?.total ?? 0;
   const counts = summary.data;
@@ -180,7 +202,7 @@ export function ChallanList({ state }: { state: ChallanListState }) {
         actions={
           <>
             {canExport ? (
-              <ButtonLink external href={challanCsvHref(params)} download variant="ghost" iconLeft="download">
+              <ButtonLink external href={withPurpose(challanCsvHref(params), purpose)} download variant="ghost" iconLeft="download">
                 Export CSV
               </ButtonLink>
             ) : null}
@@ -260,6 +282,9 @@ export function ChallanList({ state }: { state: ChallanListState }) {
             <ChipLink href={quick({ status: "issued" })} selected={state.status === "issued" && !state.pending && !state.period} count={counts?.issued} scroll={false}>
               Issued
             </ChipLink>
+            <ChipLink href={href({}, purpose === "exhibition" ? null : "exhibition")} selected={purpose === "exhibition"} icon="flag" scroll={false}>
+              Exhibitions
+            </ChipLink>
           </ChipGroup>
           {counts && stillOut ? (
             <p className="t-caption text-ink-3">
@@ -326,7 +351,7 @@ export function ChallanList({ state }: { state: ChallanListState }) {
               label="Challan pages"
               page={Math.floor(query.data.offset / limit) + 1}
               pages={Math.ceil(total / limit)}
-              hrefFor={(page) => asRoute(challanListHref({ ...state, offset: (page - 1) * limit }))}
+              hrefFor={(page) => asRoute(withPurpose(challanListHref({ ...state, offset: (page - 1) * limit }), purpose))}
             />
           ) : null}
         </div>
