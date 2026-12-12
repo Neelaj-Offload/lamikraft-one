@@ -199,6 +199,17 @@ after 24 hours.
 | 7 | Billing entities (December 2026, L4) | `billing_entities` setting: **CROWN** (Crown, export, default; legal name Crown Decor Pvt. Ltd. (Demo), GSTIN 24AABCC1234D1Z5) and **PANELART** (Panel Art, domestic, GSTIN 24AAFCP5678K1Z2), written by the procurement seed before PO-2026-0001, which is therefore placed as CROWN (`keys.BILLING_ENTITIES`, `keys.BILLING_ENTITY_NAMES`, `keys.BILLING_ENTITY_DETAILS`). No vendor bill or payment is seeded; the Payables screen starts empty |
 | 5 | Accounting adapter | "Not connected (demo)" |
 
+### 8.1 December 2026 additions (lane L6, seeded with the Slice-5 demo world)
+
+| Entity | Facts |
+|---|---|
+| Reimbursement claim `EXP_MEERA_TAXI` | Meera, travel, INR 640.00 spent D−2, "Taxi to Nordhaus showroom visit and back"; created and submitted D−1 10:00; waiting for approval (Sahil, or Priya as admin): an "Approve CLM-2026-…" task in their Inbox (`keys.EXPENSE_CLAIMS.MEERA_TAXI`) |
+| Reimbursement claim `EXP_RAVI_COURIER` | Ravi, courier, INR 1,250.00 spent D−6, "Courier of decor samples to Maison Atelier"; submitted D−6 16:00, approved by Sahil D−5 11:00, paid by Ananya D−4 15:00 (shows under paid reimbursements in the October P&L) (`keys.EXPENSE_CLAIMS.RAVI_COURIER`) |
+
+Texts and amounts are `keys.EXPENSE_TEXTS` and `keys.EXPENSE_AMOUNTS`; claim numbers come from the `CLM-{yyyy}-{seq}`
+sequence in seed order (Meera's first, then Ravi's). Categories are the `expenses_policy` setting's defaults (travel,
+food, courier, exhibition, other).
+
 ## 9. Expected Slice-1 briefings at D0 08:55
 
 Default priority weights (briefing design §5; the single highest responsibility component applies):

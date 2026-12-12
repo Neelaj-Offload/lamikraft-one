@@ -111,6 +111,8 @@ export const NAV_AREAS: readonly NavArea[] = [
       { label: "Invoices", icon: "receipt", href: "/finance/invoices" },
       { label: "Receipts", icon: "banknote", href: "/finance/receipts" },
       { label: "Ageing", icon: "clock", href: "/finance/ageing" },
+      { label: "Profit and loss", icon: "chartLine", href: "/finance/pnl" as Route },
+      { label: "Reimbursements", icon: "creditCard", href: "/finance/reimbursements" as Route },
       { label: "Exceptions", icon: "alert", href: "/finance/exceptions" },
       { label: "Accounting sync", icon: "refresh", href: "/finance/accounting-sync" },
     ],
@@ -146,8 +148,11 @@ export function visibleAreas(nav: readonly NavEntry[], permissionKeys: ReadonlyS
   const out: NavArea[] = [];
   for (const area of NAV_AREAS) {
     if (!offered.has(area.id)) continue;
-    if (!allowed(String(area.href), permissionKeys)) continue;
-    out.push({ ...area, items: area.items.filter((item) => itemAllowed(item, permissionKeys)) });
+    const items = area.items.filter((item) => itemAllowed(item, permissionKeys));
+    // An area whose landing screen is out of reach still shows the screens that are in reach: every member files
+    // reimbursements under Finance without holding any other finance key (December 2026, L6).
+    if (!allowed(String(area.href), permissionKeys) && items.length === 0) continue;
+    out.push({ ...area, items });
   }
   return out;
 }

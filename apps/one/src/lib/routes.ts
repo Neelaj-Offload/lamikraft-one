@@ -119,6 +119,29 @@ export const extraRoutes: readonly RouteDefinition[] = [
     requiredPermission: "cutting.calculation.",
     access: "session",
   },
+  {
+    // December 2026 scope (docs/superpowers/specs/2026-12-12-december-scope-design.md, L6): every member's own
+    // expense claims, and the approve / pay lists for those who decide and pay.
+    id: "finance-reimbursements",
+    path: "/finance/reimbursements",
+    label: "Reimbursements",
+    area: "finance",
+    navGroup: null,
+    mobileTab: "work",
+    requiredPermission: "expenses.claim.",
+    access: "session",
+  },
+  {
+    // December 2026 scope (L6): the profit and loss by month.
+    id: "finance-pnl",
+    path: "/finance/pnl",
+    label: "Profit and loss",
+    area: "finance",
+    navGroup: null,
+    mobileTab: "work",
+    requiredPermission: "finance.report.",
+    access: "session",
+  },
 ];
 
 const compiledExtra = extraRoutes.map((route) => ({ route, pattern: compileRoutePattern(route.path) }));

@@ -66,7 +66,8 @@ def test_sales_persona_bootstrap(client: TestClient, world: SeedContext, probe_s
     grants = {p["key"]: p["scope"] for p in body["permissions"]}
     assert grants["sales.quote.read"] == "own" and grants["briefings.briefing.read"] == "own"
     assert "sales.quote.delete" not in grants and not any(k.startswith("identity.") for k in grants)
-    assert [n["key"] for n in body["nav"]] == ["today", "inbox", "sales", "products", "operations", "settings"]
+    # every member files reimbursement claims, so Finance is offered to everyone (December 2026, L6)
+    assert [n["key"] for n in body["nav"]] == EVERY_AREA
     assert body["nav"][2] == {"key": "sales", "path": "/sales", "label": "Sales"}
     assert body["features"] == {**dict.fromkeys(EVERY_AREA, True), "assistant": "agents.assistant.use" in grants, "voice": False}
     assert body["features"]["assistant"] is True  # Meera may use the assistant (agents installed)
@@ -82,7 +83,8 @@ def test_restricted_warehouse_persona_sees_no_sales(client: TestClient, world: S
     test_sign_in(client, keys.USERS.KABIR)
     body = client.get(BOOT).json()
     nav = [n["key"] for n in body["nav"]]
-    assert "sales" not in nav and "finance" not in nav
+    assert "sales" not in nav
+    assert "finance" in nav  # own reimbursement claims (expenses.claim.create is in every template)
     assert nav[:2] == ["today", "inbox"] and nav[-1] == "settings"
     assert "products" in nav  # warehouse holds catalogue.product.read
     assert "operations" in nav  # and branch stock keys
@@ -95,8 +97,8 @@ def test_restricted_warehouse_persona_sees_no_sales(client: TestClient, world: S
         (keys.USERS.SAHIL, EVERY_AREA),
         (keys.USERS.ANANYA, EVERY_AREA),
         (keys.USERS.PRIYA, EVERY_AREA),
-        (keys.USERS.RAVI, ["today", "inbox", "sales", "products", "operations", "settings"]),
-        (keys.USERS.ARJUN, ["today", "inbox", "sales", "products", "operations", "settings"]),
+        (keys.USERS.RAVI, EVERY_AREA),
+        (keys.USERS.ARJUN, EVERY_AREA),
     ],
 )
 def test_nav_follows_permissions(

@@ -248,6 +248,13 @@ CRM_TRIGGERS: dict[str, tuple[str, str]] = {
 }
 
 
+#: December 2026 (events.md §4, slice 8): fin.expense_claims lives in the expenses module
+EXPENSES_TRIGGERS: dict[str, tuple[str, str]] = {
+    name: ("app.modules.expenses.rules.on_claim_event", "fin.expense_claims")
+    for name in ("expenses.claim.submitted", "expenses.claim.approved", "expenses.claim.rejected", "expenses.claim.paid")
+}
+
+
 def _on_party_updated_with_follow_up(uow: UnitOfWork, event: DomainEvent, cache: SourceCache) -> Iterator[IssueOutcome | None]:
     """Owner, status or restore changes also re-derive the lead's follow-up (assignee, scope, closure)."""
     yield from _on_party_updated(uow, event, cache)
@@ -256,6 +263,7 @@ def _on_party_updated_with_follow_up(uow: UnitOfWork, event: DomainEvent, cache:
 
 TRIGGERS: dict[str, Trigger] = {
     **{name: _module_trigger(path) for name, (path, _family) in CRM_TRIGGERS.items()},
+    **{name: _module_trigger(path) for name, (path, _family) in EXPENSES_TRIGGERS.items()},
     **{name: _module_trigger(path) for name, (path, _family) in SLICE4_TRIGGERS.items()},
     **{name: _module_trigger(path) for name, (path, _families) in SLICE5_TRIGGERS.items()},
     **{name: _on_quote for name in QUOTE_EVENTS},
@@ -284,6 +292,7 @@ EVENT_FAMILIES: dict[str, tuple[str, ...]] = {
                     ("sales.enquiries",)),
     "parties.party.updated": ("sales.customer_changes", "sales.lead_follow_up"),
     **{name: (family,) for name, (_path, family) in CRM_TRIGGERS.items()},
+    **{name: (family,) for name, (_path, family) in EXPENSES_TRIGGERS.items()},
     "identity.membership.activated": ("common.onboarding",),
     "identity.membership.deactivated": ("common.offboarding",),
     **{name: (family,) for name, (_path, family) in SLICE4_TRIGGERS.items()},

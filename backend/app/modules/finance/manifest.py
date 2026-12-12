@@ -31,6 +31,12 @@ def _router() -> Any:
     return router
 
 
+def _pnl_router() -> Any:
+    from app.modules.finance.pnl_router import router
+
+    return router
+
+
 def _suggest(uow: Any, event: Any) -> None:
     from app.modules.finance.suggestions import on_challan_issued
 
@@ -65,7 +71,7 @@ MANIFEST = ModuleManifest(
     policies=list(POLICIES),
     sequences=list(SEQUENCES),
     settings=list(SETTINGS),
-    routers=[_router],
+    routers=[_router, _pnl_router],
     subscriptions=[
         *(Subscription(event=name, handler_key=SUGGESTION_HANDLER, handler=_suggest) for name in SUGGESTION_TRIGGERS),
         *(Subscription(event=name, handler_key=MARGIN_HANDLER, handler=_margin) for name in MARGIN_TRIGGERS),

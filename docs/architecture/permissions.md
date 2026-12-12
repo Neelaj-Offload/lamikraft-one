@@ -392,10 +392,25 @@ only their PermissionDefs.
 | `finance.accounting_export.run` | C | RA | | 5 | fin |
 | `finance.configuration.manage` | C | MFA RA S | | 5 | fin |
 | `finance.tax_profile.approve` | C | MFA S | | 5 | fin (never the author) |
+| `finance.report.read` | C | | | 8 | fin, mgt (profit and loss) |
 | `migration.run.read` | C | MFA | | 5 | — |
 | `migration.dry_run.run` | C | MFA | | 5 | — |
 | `migration.apply.execute` | C | MFA RA S | | 5 | — (requires a verified backup id) |
 | `migration.party_candidate.update` | C | | | 5 | mgt |
+
+### 7.9 `expenses` (December 2026, lane L6)
+
+Reimbursement of everyday expense claims (travel, food, courier, exhibition, other): not payroll. Every member files
+their own claims (`emp`); management approves (never their own claim); management and finance mark approved claims
+paid. Paying uses the core verb `execute` (an approved, irreversible operation): the verb set has no `pay`.
+
+| Key | Scopes | Flags | Legacy alias | Slice | Templates |
+|---|---|---|---|---|---|
+| `expenses.claim.read` | R | | | 8 | emp O, mgt C, fin C |
+| `expenses.claim.create` | C | | | 8 | emp |
+| `expenses.claim.update` | R | | | 8 | emp O (own drafts: edit, receipt, submit) |
+| `expenses.claim.approve` | R | S | | 8 | mgt C (approve or reject; never the claimant) |
+| `expenses.claim.execute` | R | S | | 8 | mgt C, fin C (mark an approved claim paid) |
 
 ## 8. Legacy alias table (the single mapping for all 14 legacy permissions)
 

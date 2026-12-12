@@ -264,4 +264,8 @@ EVENTS: tuple[dict, ...] = (
     {'name': 'system.backup.completed', 'version': 1, 'slice': 5, 'fields': ['backup_id', 'database', 'dump_sha256', 'dump_bytes']},
     {'name': 'system.backup.failed', 'version': 1, 'slice': 5, 'fields': ['backup_id', 'database', 'error_code']},
     {'name': 'system.restore_rehearsal.completed', 'version': 1, 'slice': 5, 'fields': ['backup_id', 'outcome', 'checks_passed', 'checks_failed']},
+    {'name': 'expenses.claim.submitted', 'version': 1, 'slice': 8, 'fields': ['claim_id', 'claim_number', 'owner_user_id', 'category', 'version']},
+    {'name': 'expenses.claim.approved', 'version': 1, 'slice': 8, 'fields': ['claim_id', 'claim_number', 'owner_user_id', 'category', 'version']},
+    {'name': 'expenses.claim.rejected', 'version': 1, 'slice': 8, 'fields': ['claim_id', 'claim_number', 'owner_user_id', 'category', 'version']},
+    {'name': 'expenses.claim.paid', 'version': 1, 'slice': 8, 'fields': ['claim_id', 'claim_number', 'owner_user_id', 'category', 'version']},
 )

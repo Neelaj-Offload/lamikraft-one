@@ -2041,6 +2041,93 @@ export interface paths {
         patch: operations["cutting_update_cutting_settings"];
         trace?: never;
     };
+    "/api/v1/expenses/claims": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Claims
+         * @description Claims the caller may read, newest first (``mine=true``: the caller's own). Rows carry ``capabilities`` and
+         *     ``allowed_transitions`` so approve, reject and pay can be offered inline.
+         */
+        get: operations["expenses_list_claims"];
+        put?: never;
+        /**
+         * Create Claim
+         * @description A new claim of the caller's own (a draft, or submitted at once with ``submit: true``).
+         */
+        post: operations["expenses_create_claim"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/expenses/claims/{claim_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Claim */
+        get: operations["expenses_get_claim"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Claim
+         * @description Edit the caller's own draft (date, category, amount, description, receipt).
+         */
+        patch: operations["expenses_update_claim"];
+        trace?: never;
+    };
+    "/api/v1/expenses/claims/{claim_id}/transitions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Transition Claim
+         * @description ``submit`` (the claimant's draft), ``approve`` / ``reject`` (with a reason; never the claimant), ``pay``
+         *     (an approved claim; optional payment reference).
+         */
+        post: operations["expenses_transition_claim"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/expenses/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Claim Options
+         * @description The categories a claim can carry (the ``expenses_policy`` setting) and the currencies, base currency first.
+         */
+        get: operations["expenses_get_claim_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/files": {
         parameters: {
             query?: never;
@@ -2563,6 +2650,30 @@ export interface paths {
          *     to a model.
          */
         get: operations["finance_get_order_margin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/pnl": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Profit And Loss
+         * @description Sales (issued invoices net of tax, less credit notes), cost of goods from the costs of record (lines without a
+         *     cost are counted and listed), gross margin, vendor bills by vendor, paid reimbursements by category and net, one
+         *     column per month from ``from`` to ``to`` (default: the last six months), in one currency (default: the company's
+         *     base currency; other currencies are counted, never converted). Cost, gross margin and net need
+         *     ``pricing.cost.read``.
+         */
+        get: operations["finance_get_profit_and_loss"];
         put?: never;
         post?: never;
         delete?: never;
@@ -12490,6 +12601,156 @@ export interface components {
             note?: string | null;
             result: components["schemas"]["app__modules__quality__enums__CheckResult"];
         };
+        /** ClaimCreate */
+        ClaimCreate: {
+            /**
+             * Amount
+             * @example 5760.00
+             */
+            amount: string;
+            /** Category */
+            category: string;
+            /** Currency */
+            currency?: ("INR" | "EUR" | "USD" | "GBP") | null;
+            /** Description */
+            description: string;
+            /**
+             * Expense Date
+             * Format: date
+             */
+            expense_date: string;
+            /** Receipt File Id */
+            receipt_file_id?: string | null;
+            /**
+             * Submit
+             * @default false
+             */
+            submit: boolean;
+        };
+        /**
+         * ClaimOptions
+         * @description What a claimant may choose: the categories (``expenses_policy``) and the currencies, base currency first.
+         */
+        ClaimOptions: {
+            /** Categories */
+            categories: components["schemas"]["ExpenseCategory"][];
+            /** Currencies */
+            currencies: ("INR" | "EUR" | "USD" | "GBP")[];
+            /**
+             * Default Currency
+             * @enum {string}
+             */
+            default_currency: "INR" | "EUR" | "USD" | "GBP";
+        };
+        /** ClaimRead */
+        ClaimRead: {
+            /** Allowed Transitions */
+            allowed_transitions: components["schemas"]["app__core__http__capabilities__TransitionRead"][];
+            amount: components["schemas"]["Money"];
+            /** Approved At */
+            approved_at: string | null;
+            approved_by: components["schemas"]["ExpenseUserRef"] | null;
+            /** Capabilities */
+            capabilities: {
+                [key: string]: components["schemas"]["Capability"];
+            };
+            /** Category */
+            category: string;
+            /** Category Label */
+            category_label: string;
+            /** Claim Number */
+            claim_number: string;
+            claimant: components["schemas"]["ExpenseUserRef"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Description */
+            description: string;
+            /**
+             * Expense Date
+             * Format: date
+             */
+            expense_date: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Paid At */
+            paid_at: string | null;
+            paid_by: components["schemas"]["ExpenseUserRef"] | null;
+            /** Paid On */
+            paid_on: string | null;
+            /** Payment Reference */
+            payment_reference: string | null;
+            receipt: components["schemas"]["ClaimReceipt"] | null;
+            /** Rejected At */
+            rejected_at: string | null;
+            rejected_by: components["schemas"]["ExpenseUserRef"] | null;
+            /** Rejection Reason */
+            rejection_reason: string | null;
+            /** Status */
+            status: string;
+            /** Submitted At */
+            submitted_at: string | null;
+            /** Version */
+            version: number;
+        };
+        /** ClaimReceipt */
+        ClaimReceipt: {
+            /** Content Type */
+            content_type: string;
+            /**
+             * File Id
+             * Format: uuid
+             */
+            file_id: string;
+            /** Name */
+            name: string;
+            /** Url */
+            url: string;
+        };
+        /**
+         * ClaimStatus
+         * @enum {string}
+         */
+        ClaimStatus: "draft" | "submitted" | "approved" | "rejected" | "paid";
+        /** ClaimTransition */
+        ClaimTransition: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "submit" | "approve" | "reject" | "pay";
+            /** Expected Version */
+            expected_version: number;
+            /** Payment Reference */
+            payment_reference?: string | null;
+            /** Reason */
+            reason?: string | null;
+        };
+        /**
+         * ClaimUpdate
+         * @description Dirty fields of a draft plus ``expected_version``; ``receipt_file_id: null`` removes the receipt.
+         */
+        ClaimUpdate: {
+            /** Amount */
+            amount?: string | null;
+            /** Category */
+            category?: string | null;
+            /** Currency */
+            currency?: ("INR" | "EUR" | "USD" | "GBP") | null;
+            /** Description */
+            description?: string | null;
+            /** Expected Version */
+            expected_version: number;
+            /** Expense Date */
+            expense_date?: string | null;
+            /** Receipt File Id */
+            receipt_file_id?: string | null;
+        };
         /** ClarificationCard */
         ClarificationCard: {
             /**
@@ -14823,6 +15084,23 @@ export interface components {
             expected_version: number;
             /** Reason */
             reason?: string | null;
+        };
+        /** ExpenseCategory */
+        ExpenseCategory: {
+            /** Code */
+            code: string;
+            /** Label */
+            label: string;
+        };
+        /** ExpenseUserRef */
+        ExpenseUserRef: {
+            /** Display Name */
+            display_name: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
         };
         /** ExplainView */
         ExplainView: {
@@ -19494,6 +19772,34 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** OtherCurrency */
+        OtherCurrency: {
+            /**
+             * Credit Notes
+             * @default 0
+             */
+            credit_notes: number;
+            /**
+             * Currency
+             * @enum {string}
+             */
+            currency: "INR" | "EUR" | "USD" | "GBP";
+            /**
+             * Invoices
+             * @default 0
+             */
+            invoices: number;
+            /**
+             * Reimbursements
+             * @default 0
+             */
+            reimbursements: number;
+            /**
+             * Vendor Bills
+             * @default 0
+             */
+            vendor_bills: number;
+        };
         /**
          * OutboxKind
          * @enum {string}
@@ -19966,6 +20272,17 @@ export interface components {
         Page_ChangeRead_: {
             /** Items */
             items: components["schemas"]["ChangeRead"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** Page[ClaimRead] */
+        Page_ClaimRead_: {
+            /** Items */
+            items: components["schemas"]["ClaimRead"][];
             /** Limit */
             limit: number;
             /** Offset */
@@ -21551,6 +21868,60 @@ export interface components {
             /** Notes */
             notes?: string | null;
             settings?: components["schemas"]["PlanSettingsIn"] | null;
+        };
+        /** PnlReport */
+        PnlReport: {
+            cost_of_goods?: components["schemas"]["PnlRow"] | null;
+            credit_notes: components["schemas"]["PnlRow"];
+            /**
+             * Currency
+             * @enum {string}
+             */
+            currency: "INR" | "EUR" | "USD" | "GBP";
+            /**
+             * Date From
+             * Format: date
+             */
+            date_from: string;
+            /**
+             * Date To
+             * Format: date
+             */
+            date_to: string;
+            gross_margin?: components["schemas"]["PnlRow"] | null;
+            invoiced: components["schemas"]["PnlRow"];
+            /** Lines Without Cost */
+            lines_without_cost: number;
+            /** Months */
+            months: string[];
+            net?: components["schemas"]["PnlRow"] | null;
+            net_sales: components["schemas"]["PnlRow"];
+            /** Other Currencies */
+            other_currencies: components["schemas"]["OtherCurrency"][];
+            /** Redacted Fields */
+            redacted_fields?: string[];
+            /** Reimbursements */
+            reimbursements: components["schemas"]["PnlRow"][];
+            reimbursements_total: components["schemas"]["PnlRow"];
+            /** Uncosted Lines */
+            uncosted_lines: components["schemas"]["UncostedLine"][];
+            /** Vendor Bills */
+            vendor_bills: components["schemas"]["PnlRow"][];
+            vendor_bills_total: components["schemas"]["PnlRow"];
+        };
+        /** PnlRow */
+        PnlRow: {
+            /** Amounts */
+            amounts: string[];
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /**
+             * Total
+             * @example 5760.00
+             */
+            total: string;
         };
         /**
          * PoCreate
@@ -28605,6 +28976,22 @@ export interface components {
             /** Theme */
             theme?: ("system" | "light" | "dark") | null;
         };
+        /** UncostedLine */
+        UncostedLine: {
+            /** Description */
+            description: string;
+            /** Document Number */
+            document_number: string | null;
+            /**
+             * Invoice Id
+             * Format: uuid
+             */
+            invoice_id: string;
+            /** Line No */
+            line_no: number;
+            /** Reason */
+            reason: string;
+        };
         /**
          * UndoInfo
          * @description Design section 9 "Undo": the receipt behind the card and whether it can still be reverted.
@@ -33974,6 +34361,200 @@ export interface operations {
             };
         };
     };
+    expenses_list_claims: {
+        parameters: {
+            query?: {
+                mine?: boolean;
+                status?: components["schemas"]["ClaimStatus"][] | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_ClaimRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    expenses_create_claim: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClaimCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    expenses_get_claim: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                claim_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    expenses_update_claim: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                claim_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClaimUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    expenses_transition_claim: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                claim_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClaimTransition"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    expenses_get_claim_options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimOptions"];
+                };
+            };
+        };
+    };
     files_upload_file: {
         parameters: {
             query: {
@@ -35039,6 +35620,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OrderMargin"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    finance_get_profit_and_loss: {
+        parameters: {
+            query?: {
+                from?: string | null;
+                to?: string | null;
+                currency?: ("INR" | "EUR" | "USD" | "GBP") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PnlReport"];
                 };
             };
             /** @description Validation Error */

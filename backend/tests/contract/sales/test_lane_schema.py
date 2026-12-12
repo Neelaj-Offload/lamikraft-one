@@ -108,6 +108,7 @@ PAYLOADS: dict[str, type[BaseModel]] = {
     ev.CUSTOM_DUPLICATED: ev.CustomLineagePayload,
     ev.CUSTOM_ARCHIVED: ev.CustomLineagePayload,
     ev.SAMPLE_CREATED: ev.SampleCreatedPayload,
+    ev.SAMPLE_MAKING_STARTED: ev.SamplePayload,
     ev.SAMPLE_DISPATCHED: ev.SampleDispatchedPayload,
     ev.SAMPLE_DELIVERED: ev.SampleDeliveredPayload,
     ev.SAMPLE_FEEDBACK_RECORDED: ev.SamplePayload,

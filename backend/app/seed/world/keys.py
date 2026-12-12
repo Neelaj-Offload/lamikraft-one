@@ -255,6 +255,18 @@ BILLING_ENTITY_DETAILS = {
 RECEIPTS = SimpleNamespace(MAISON="RCPT-2026-27-0001")
 FINANCE_REFS = SimpleNamespace(RECEIPT_MAISON="RCPT_MAISON")
 
+# ---- expenses (December 2026, lane L6; fixtures.md §8.1) ---------------------------------------------
+#: two reimbursement claims (INR): Meera's taxi fare waiting for approval, Ravi's courier charge already paid
+EXPENSE_CLAIMS = SimpleNamespace(
+    MEERA_TAXI="EXP_MEERA_TAXI",
+    RAVI_COURIER="EXP_RAVI_COURIER",
+)
+EXPENSE_TEXTS = SimpleNamespace(
+    MEERA_TAXI="Taxi to Nordhaus showroom visit and back",
+    RAVI_COURIER="Courier of decor samples to Maison Atelier",
+)
+EXPENSE_AMOUNTS = SimpleNamespace(MEERA_TAXI="640.00", RAVI_COURIER="1250.00")
+
 # ---- tasks and reminders ---------------------------------------------------------------------
 TASKS = SimpleNamespace(KABIR_COUNT="TASK_KABIR_COUNT", ARJUN_WALKTHROUGH="TASK_ARJUN_WALKTHROUGH")
 REMINDERS = SimpleNamespace(MEERA="REMINDER_MEERA")
