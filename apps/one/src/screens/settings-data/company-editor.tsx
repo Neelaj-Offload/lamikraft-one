@@ -14,6 +14,7 @@ import {
   type DraftScalar,
   type FieldDef,
   type SettingDraft,
+  type SettingForm,
 } from "@/features/settings/setting-model";
 import type { SettingRead } from "@/features/settings/types";
 import { createIdempotencyKey } from "@/lib/api/client";
@@ -22,6 +23,42 @@ import { invalidationMap, queryKeys } from "@/lib/api/query-keys";
 import { useOnline } from "@/lib/hooks";
 import { Banner, Button, DateText, Drawer, Select, Switch, Textarea, TextField, toast } from "~/ui";
 import { sayQuotation } from "./shared";
+
+/**
+ * Editor schemas for settings the shared model does not describe yet (it infers a form from the value otherwise,
+ * which cannot add the first item to an empty list).
+ */
+const FORMS: Record<string, SettingForm> = {
+  billing_entities: {
+    fields: [],
+    groups: [],
+    lists: [
+      {
+        name: "entities",
+        label: "Billing entities",
+        itemLabel: "entity",
+        max: 10,
+        fields: [
+          { name: "code", label: "Code", kind: "code", maxLength: 20, required: true, description: "Capital letters, digits or _; stored on every purchase order, so keep it once used." },
+          { name: "name", label: "Short name", kind: "text", maxLength: 80, required: true, description: "Shown on tabs and lists, e.g. Crown." },
+          { name: "legal_name", label: "Legal name", kind: "text", maxLength: 200, required: true },
+          { name: "gstin", label: "GSTIN", kind: "code", maxLength: 15 },
+          { name: "address_lines", label: "Address", kind: "lines", description: "One line per row; up to 6 lines." },
+          {
+            name: "market",
+            label: "Used for",
+            kind: "select",
+            options: [
+              { id: "export", label: "Export" },
+              { id: "domestic", label: "Domestic" },
+            ],
+          },
+          { name: "is_default", label: "Default entity for new purchase orders", kind: "switch" },
+        ],
+      },
+    ],
+  },
+};
 
 const FIELD_ERROR: Record<string, string> = {
   "Enter a value.": "This cannot be empty. Enter a value.",
@@ -102,7 +139,7 @@ function FieldGrid({ fields, record, prefix, errors, onChange }: { fields: reado
 export function SettingEditor({ setting, title, isOpen, onClose }: { setting: SettingRead; title: string; isOpen: boolean; onClose: () => void }) {
   const queryClient = useQueryClient();
   const online = useOnline();
-  const form = visibleForm(formFor(setting), setting.redacted_fields);
+  const form = visibleForm(FORMS[setting.key] ?? formFor(setting), setting.redacted_fields);
   const [draft, setDraft] = useState<SettingDraft>(() => draftFrom(form, setting.value));
   const [reason, setReason] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});

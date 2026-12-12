@@ -8,8 +8,9 @@ import { queryKeys } from "@/lib/api/query-keys";
 import { isPositiveDecimalStr, trimDecimalStr } from "@/lib/format/decimal";
 import { ErrorBlock, LoadingBlock } from "~/shell/states";
 import { Banner, Button, Code, DatePicker, DateText, DecimalField, Drawer, EmptyState, GlassPanel, Icon, KeyValue, Money, TextField } from "~/ui";
-import { BILL_STATUS, count, FAILED, MATCH_EXCEPTION, matchStatus } from "./labels";
+import { BILL_STATUS, count, FAILED, MATCH_EXCEPTION, matchStatus, paymentStatus } from "./labels";
 import { stagger, StatusBadge } from "./parts";
+import { PAYMENT_MODE_LABEL, RecordPaymentDialog } from "./payment-dialog";
 
 /**
  * Vendor bills against a purchase order. Each bill is matched three ways as it is recorded: what
@@ -74,7 +75,7 @@ export function BillsView({ po }: { po: PoDetail }) {
           />
         </GlassPanel>
       ) : (
-        bills.data.items.map((bill, index) => <BillCard key={bill.id} bill={bill} poId={po.id} index={index} />)
+        bills.data.items.map((bill, index) => <BillCard key={bill.id} bill={bill} po={po} index={index} />)
       )}
 
       {canAdd ? <BillDrawer key={attempt} po={po} isOpen={adding} onClose={() => setAdding(false)} /> : null}
@@ -82,12 +83,15 @@ export function BillsView({ po }: { po: PoDetail }) {
   );
 }
 
-function BillCard({ bill, poId, index }: { bill: BillRead; poId: string; index: number }) {
-  const key = useMemo(() => queryKeys.procurement.bills(poId), [poId]);
+function BillCard({ bill, po, index }: { bill: BillRead; po: PoDetail; index: number }) {
+  const key = useMemo(() => queryKeys.procurement.bills(po.id), [po.id]);
   const { run, pending, offline } = useCommand<null>(key);
+  const [paying, setPaying] = useState(false);
   const money = (amount: string) => <Money value={{ amount, currency: bill.currency }} />;
   const canMatch = Boolean(bill.capabilities.match?.allowed);
   const canHandOff = Boolean(bill.capabilities.hand_off?.allowed);
+  const canPay = Boolean(bill.capabilities.record_payment?.allowed);
+  const handedOff = bill.status === "handed_off";
   return (
     <GlassPanel as="article" id={`bill-${bill.id}`} padding="md" className="rise flex min-w-0 scroll-mt-24 flex-col gap-5" style={stagger(index)}>
       <header className="flex min-w-0 flex-wrap items-start justify-between gap-3">
@@ -96,6 +100,7 @@ function BillCard({ bill, poId, index }: { bill: BillRead; poId: string; index: 
             <span className="sr-only">Bill </span>
             <Code>{bill.bill_number}</Code>
             <StatusBadge look={matchStatus(bill.match_status)} />
+            {handedOff ? <StatusBadge look={paymentStatus(bill.payment_status)} /> : null}
           </h3>
           <p className="t-body-sm text-ink-3">
             Dated <DateText value={bill.bill_date} style="business" /> · {BILL_STATUS[bill.status] ?? bill.status}
@@ -107,8 +112,13 @@ function BillCard({ bill, poId, index }: { bill: BillRead; poId: string; index: 
             ) : null}
           </p>
         </div>
-        {canMatch || canHandOff ? (
+        {canMatch || canHandOff || canPay ? (
           <div className="flex flex-wrap gap-2">
+            {canPay ? (
+              <Button variant="inverse" size="sm" iconLeft="banknote" isDisabled={Boolean(offline)} onPress={() => setPaying(true)}>
+                Record payment
+              </Button>
+            ) : null}
             {canMatch ? (
               <Button variant="secondary" size="sm" iconLeft="refresh" loading={pending === "match"} isDisabled={Boolean(offline)} onPress={() => void run("match", (k) => billAction(bill, "match", k), { done: "Bill matched again", failed: FAILED })}>
                 Match again
@@ -154,8 +164,50 @@ function BillCard({ bill, poId, index }: { bill: BillRead; poId: string; index: 
           { label: "Lines add up to", value: money(bill.computed_subtotal) },
           { label: "Tax as billed", value: money(bill.tax_amount) },
           { label: "Total as billed", value: money(bill.total_amount), total: true },
+          ...(handedOff
+            ? [
+                { label: "Paid", value: money(bill.paid_amount) },
+                { label: "Still owed", value: money(bill.outstanding_amount), total: true },
+              ]
+            : []),
         ]}
       />
+
+      {bill.payments && bill.payments.length > 0 ? (
+        <div className="flex min-w-0 flex-col gap-2">
+          <span className="t-overline text-ink-3">Payments</span>
+          <ul className="flex flex-col">
+            {bill.payments.map((payment) => (
+              <li key={payment.payment_id} className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-line py-2 first:border-t-0">
+                <span className="t-body-sm flex min-w-0 flex-wrap items-baseline gap-x-2 text-ink">
+                  <Code>{payment.payment_number}</Code>
+                  <span className="text-ink-2">
+                    <DateText value={payment.payment_date} style="business" /> · {PAYMENT_MODE_LABEL[payment.mode]}
+                    {payment.reference ? ` · ${payment.reference}` : ""}
+                  </span>
+                </span>
+                <span className="t-label">{money(payment.amount)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      {paying ? (
+        <RecordPaymentDialog
+          target={{
+            kind: "bill",
+            id: bill.id,
+            number: bill.bill_number,
+            vendorId: bill.vendor.id,
+            vendorName: bill.vendor.display_name,
+            currency: bill.currency,
+            outstanding: bill.outstanding_amount,
+          }}
+          refreshKey={key}
+          onClose={() => setPaying(false)}
+        />
+      ) : null}
     </GlassPanel>
   );
 }
