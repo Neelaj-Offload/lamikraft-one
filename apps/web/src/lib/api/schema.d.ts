@@ -4436,7 +4436,7 @@ export interface paths {
         };
         /**
          * List Stock By Category
-         * @description Finished goods per product and warehouse: inventory, sample and exhibition stock, and what is on order.
+         * @description Finished goods per product and warehouse: inventory, sample, exhibition and online stock, and what is on order.
          */
         get: operations["inventory_list_stock_by_category"];
         put?: never;
@@ -4998,6 +4998,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/marketplaces/channels/{channel_id}/settlements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Settlements
+         * @description The channel's imported settlement reports, latest period first.
+         */
+        get: operations["marketplaces_list_settlements"];
+        put?: never;
+        /**
+         * Import Settlement
+         * @description Read an uploaded settlement report (CSV, TXT or XLSX stored with ``POST /files?purpose=import``) with the
+         *     channel's layout. Every amount keeps its heading; unmapped SKUs are listed. The same file imports once (409).
+         */
+        post: operations["marketplaces_import_settlement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/marketplaces/channels/{channel_id}/simulate-order": {
         parameters: {
             query?: never;
@@ -5053,6 +5078,66 @@ export interface paths {
         head?: never;
         /** Update Listing */
         patch: operations["marketplaces_update_listing"];
+        trace?: never;
+    };
+    "/api/v1/marketplaces/settlements/template.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Settlement Template
+         * @description The generic settlement template (Pepperfry, the website): order_id, sku, heading, amount, kind, quantity, date.
+         */
+        get: operations["marketplaces_settlement_template"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/marketplaces/settlements/{settlement_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Settlement
+         * @description Totals, the amount under each heading and the unmapped SKUs.
+         */
+        get: operations["marketplaces_get_settlement"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/marketplaces/settlements/{settlement_id}/by-product": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Settlement By Product
+         * @description Per product (and design no): units, gross sales, each deduction heading, other amounts and net payout.
+         */
+        get: operations["marketplaces_settlement_by_product"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/migration/opening-balance-batches": {
@@ -11192,6 +11277,8 @@ export interface components {
             market: ("domestic" | "export") | null;
             /** On Order */
             on_order: string;
+            /** Online */
+            online: string;
             /**
              * Product Id
              * Format: uuid
@@ -11974,6 +12061,8 @@ export interface components {
             };
             /** Code */
             code: string;
+            /** Flag Below */
+            flag_below: string;
             /**
              * Id
              * Format: uuid
@@ -11995,6 +12084,8 @@ export interface components {
             listings: components["schemas"]["ListingRead"][];
             /** Live Available */
             live_available: boolean;
+            /** Low Stock Count */
+            low_stock_count: number;
             /**
              * Mode
              * @enum {string}
@@ -12004,6 +12095,8 @@ export interface components {
             name: string;
             /** Orders */
             orders: components["schemas"]["OrderRead"][];
+            /** Pause Below */
+            pause_below: string;
             /** Version */
             version: number;
             /** Warehouse Code */
@@ -12024,6 +12117,8 @@ export interface components {
             };
             /** Code */
             code: string;
+            /** Flag Below */
+            flag_below: string;
             /**
              * Id
              * Format: uuid
@@ -12043,6 +12138,8 @@ export interface components {
             listing_count: number;
             /** Live Available */
             live_available: boolean;
+            /** Low Stock Count */
+            low_stock_count: number;
             /**
              * Mode
              * @enum {string}
@@ -12050,6 +12147,8 @@ export interface components {
             mode: "demo" | "live";
             /** Name */
             name: string;
+            /** Pause Below */
+            pause_below: string;
             /** Version */
             version: number;
             /** Warehouse Code */
@@ -12064,10 +12163,14 @@ export interface components {
         ChannelUpdate: {
             /** Expected Version */
             expected_version: number;
+            /** Flag Below */
+            flag_below?: string | null;
             /** Is Active */
             is_active?: boolean | null;
             /** Mode */
             mode?: ("demo" | "live") | null;
+            /** Pause Below */
+            pause_below?: string | null;
             /** Warehouse Id */
             warehouse_id?: string | null;
         };
@@ -15360,6 +15463,20 @@ export interface components {
             /** Original */
             original: string;
         };
+        /** HeadingTotal */
+        HeadingTotal: {
+            /** Amount */
+            amount: string;
+            /** Heading */
+            heading: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "sale" | "deduction" | "other";
+            /** Lines */
+            lines: number;
+        };
         /** HistoryEntry */
         HistoryEntry: {
             /** Action */
@@ -17021,6 +17138,8 @@ export interface components {
             last_pushed_at: string | null;
             /** Last Pushed Qty */
             last_pushed_qty: string | null;
+            /** Online Quantity */
+            online_quantity: string;
             /**
              * Product Id
              * Format: uuid
@@ -17034,6 +17153,8 @@ export interface components {
             product_type: string | null;
             /** Push Stock */
             push_stock: boolean;
+            /** Stock State */
+            stock_state: ("ok" | "low_stock" | "paused_low_stock") | null;
             /** Version */
             version: number;
         };
@@ -17115,7 +17236,7 @@ export interface components {
             /** Name */
             name: string;
             /** Stock Category */
-            stock_category?: ("inventory" | "sample" | "exhibition") | null;
+            stock_category?: ("inventory" | "sample" | "exhibition" | "online") | null;
             /** Warehouse Id */
             warehouse_id: string | null;
         };
@@ -21977,6 +22098,36 @@ export interface components {
          */
         ProductOrigin: "ui" | "import" | "migration" | "promotion" | "seed";
         /**
+         * ProductPayout
+         * @description One product (or one unmapped SKU, or the amounts not tied to any SKU) of a settlement.
+         */
+        ProductPayout: {
+            /** Channel Sku */
+            channel_sku: string | null;
+            /** Deductions */
+            deductions: {
+                [key: string]: string;
+            };
+            /** Design No */
+            design_no: string | null;
+            /** Gross */
+            gross: string;
+            /** Mapped */
+            mapped: boolean;
+            /** Net */
+            net: string;
+            /** Other */
+            other: string;
+            /** Product Id */
+            product_id: string | null;
+            /** Product Key */
+            product_key: string | null;
+            /** Product Name */
+            product_name: string | null;
+            /** Units */
+            units: string;
+        };
+        /**
          * ProductPosition
          * @description Where a product is: by warehouse and location, plus external holdings, in transit and party-owned stock.
          */
@@ -25928,6 +26079,137 @@ export interface components {
             /** Oversize Mm */
             oversize_mm?: string | null;
         };
+        /** SettlementDetail */
+        SettlementDetail: {
+            /**
+             * Channel Id
+             * Format: uuid
+             */
+            channel_id: string;
+            /** Currency */
+            currency: string;
+            /** Deductions */
+            deductions: string;
+            /** External Ref */
+            external_ref: string | null;
+            /** Gross */
+            gross: string;
+            /** Headings */
+            headings: components["schemas"]["HeadingTotal"][];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Line Count */
+            line_count: number;
+            /** Net */
+            net: string;
+            /** Other */
+            other: string;
+            /**
+             * Parser
+             * @enum {string}
+             */
+            parser: "amazon" | "flipkart" | "generic";
+            /** Period From */
+            period_from: string | null;
+            /** Period To */
+            period_to: string | null;
+            /**
+             * Source File Id
+             * Format: uuid
+             */
+            source_file_id: string;
+            /** Source File Name */
+            source_file_name: string;
+            /** Unmapped Count */
+            unmapped_count: number;
+            /** Unmapped Skus */
+            unmapped_skus: components["schemas"]["UnmappedSku"][];
+            /**
+             * Uploaded At
+             * Format: date-time
+             */
+            uploaded_at: string;
+            /** Uploaded By Name */
+            uploaded_by_name: string | null;
+        };
+        /** SettlementImport */
+        SettlementImport: {
+            /**
+             * File Id
+             * Format: uuid
+             */
+            file_id: string;
+            /** Parser */
+            parser?: ("amazon" | "flipkart" | "generic") | null;
+            /** Period From */
+            period_from?: string | null;
+            /** Period To */
+            period_to?: string | null;
+        };
+        /** SettlementRead */
+        SettlementRead: {
+            /**
+             * Channel Id
+             * Format: uuid
+             */
+            channel_id: string;
+            /** Currency */
+            currency: string;
+            /** Deductions */
+            deductions: string;
+            /** External Ref */
+            external_ref: string | null;
+            /** Gross */
+            gross: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Line Count */
+            line_count: number;
+            /** Net */
+            net: string;
+            /** Other */
+            other: string;
+            /**
+             * Parser
+             * @enum {string}
+             */
+            parser: "amazon" | "flipkart" | "generic";
+            /** Period From */
+            period_from: string | null;
+            /** Period To */
+            period_to: string | null;
+            /**
+             * Source File Id
+             * Format: uuid
+             */
+            source_file_id: string;
+            /** Source File Name */
+            source_file_name: string;
+            /** Unmapped Count */
+            unmapped_count: number;
+            /**
+             * Uploaded At
+             * Format: date-time
+             */
+            uploaded_at: string;
+            /** Uploaded By Name */
+            uploaded_by_name: string | null;
+        };
+        /** SettlementReport */
+        SettlementReport: {
+            /** Deduction Headings */
+            deduction_headings: string[];
+            /** Rows */
+            rows: components["schemas"]["ProductPayout"][];
+            settlement: components["schemas"]["SettlementRead"];
+            totals: components["schemas"]["ProductPayout"];
+        };
         /** ShiftMinutes */
         ShiftMinutes: {
             /** Code */
@@ -27538,6 +27820,15 @@ export interface components {
             /** Card */
             card: components["schemas"]["QuoteDraftCard"] | components["schemas"]["ClarificationCard"] | components["schemas"]["ErrorCard"] | components["schemas"]["RecordLinkCard"] | components["schemas"]["ReceiptCard"];
             receipt: components["schemas"]["ReceiptOut"];
+        };
+        /** UnmappedSku */
+        UnmappedSku: {
+            /** Amount */
+            amount: string;
+            /** Channel Sku */
+            channel_sku: string;
+            /** Lines */
+            lines: number;
         };
         /** UnplannedLine */
         UnplannedLine: {
@@ -37768,7 +38059,7 @@ export interface operations {
                 q?: string | null;
                 warehouse_id?: string | null;
                 market?: ("domestic" | "export") | null;
-                category?: ("inventory" | "sample" | "exhibition") | null;
+                category?: ("inventory" | "sample" | "exhibition" | "online") | null;
                 design?: string | null;
                 include_all_classes?: boolean;
                 limit?: number;
@@ -38982,6 +39273,72 @@ export interface operations {
             };
         };
     };
+    marketplaces_list_settlements: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettlementRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    marketplaces_import_settlement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettlementImport"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettlementDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     marketplaces_simulate_order: {
         parameters: {
             query?: never;
@@ -39070,6 +39427,88 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChannelDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    marketplaces_settlement_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv; charset=utf-8": string;
+                };
+            };
+        };
+    };
+    marketplaces_get_settlement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                settlement_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettlementDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    marketplaces_settlement_by_product: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                settlement_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettlementReport"];
                 };
             };
             /** @description Validation Error */

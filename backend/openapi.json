@@ -6486,6 +6486,10 @@
             "title": "On Order",
             "type": "string"
           },
+          "online": {
+            "title": "Online",
+            "type": "string"
+          },
           "product_id": {
             "format": "uuid",
             "title": "Product Id",
@@ -6547,6 +6551,7 @@
           "inventory",
           "sample",
           "exhibition",
+          "online",
           "total",
           "on_order"
         ],
@@ -9268,6 +9273,10 @@
             "title": "Code",
             "type": "string"
           },
+          "flag_below": {
+            "title": "Flag Below",
+            "type": "string"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -9320,6 +9329,10 @@
             "title": "Live Available",
             "type": "boolean"
           },
+          "low_stock_count": {
+            "title": "Low Stock Count",
+            "type": "integer"
+          },
           "mode": {
             "enum": [
               "demo",
@@ -9338,6 +9351,10 @@
             },
             "title": "Orders",
             "type": "array"
+          },
+          "pause_below": {
+            "title": "Pause Below",
+            "type": "string"
           },
           "version": {
             "title": "Version",
@@ -9367,6 +9384,9 @@
           "last_sync_summary",
           "listing_count",
           "attention_count",
+          "low_stock_count",
+          "flag_below",
+          "pause_below",
           "version",
           "capabilities",
           "listings",
@@ -9390,6 +9410,10 @@
           },
           "code": {
             "title": "Code",
+            "type": "string"
+          },
+          "flag_below": {
+            "title": "Flag Below",
             "type": "string"
           },
           "id": {
@@ -9437,6 +9461,10 @@
             "title": "Live Available",
             "type": "boolean"
           },
+          "low_stock_count": {
+            "title": "Low Stock Count",
+            "type": "integer"
+          },
           "mode": {
             "enum": [
               "demo",
@@ -9447,6 +9475,10 @@
           },
           "name": {
             "title": "Name",
+            "type": "string"
+          },
+          "pause_below": {
+            "title": "Pause Below",
             "type": "string"
           },
           "version": {
@@ -9477,6 +9509,9 @@
           "last_sync_summary",
           "listing_count",
           "attention_count",
+          "low_stock_count",
+          "flag_below",
+          "pause_below",
           "version",
           "capabilities"
         ],
@@ -9490,6 +9525,21 @@
             "minimum": 1.0,
             "title": "Expected Version",
             "type": "integer"
+          },
+          "flag_below": {
+            "anyOf": [
+              {
+                "examples": [
+                  "5760.00"
+                ],
+                "pattern": "^-?\\d{1,14}(\\.\\d{1,6})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flag Below"
           },
           "is_active": {
             "anyOf": [
@@ -9516,6 +9566,21 @@
               }
             ],
             "title": "Mode"
+          },
+          "pause_below": {
+            "anyOf": [
+              {
+                "examples": [
+                  "5760.00"
+                ],
+                "pattern": "^-?\\d{1,14}(\\.\\d{1,6})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pause Below"
           },
           "warehouse_id": {
             "anyOf": [
@@ -19861,6 +19926,39 @@
         "title": "HeaderRead",
         "type": "object"
       },
+      "HeadingTotal": {
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "heading": {
+            "title": "Heading",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "sale",
+              "deduction",
+              "other"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "lines": {
+            "title": "Lines",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "heading",
+          "kind",
+          "amount",
+          "lines"
+        ],
+        "title": "HeadingTotal",
+        "type": "object"
+      },
       "HistoryEntry": {
         "properties": {
           "action": {
@@ -24939,6 +25037,10 @@
             ],
             "title": "Last Pushed Qty"
           },
+          "online_quantity": {
+            "title": "Online Quantity",
+            "type": "string"
+          },
           "product_id": {
             "format": "uuid",
             "title": "Product Id",
@@ -24967,6 +25069,22 @@
             "title": "Push Stock",
             "type": "boolean"
           },
+          "stock_state": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ok",
+                  "low_stock",
+                  "paused_low_stock"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stock State"
+          },
           "version": {
             "title": "Version",
             "type": "integer"
@@ -24984,6 +25102,8 @@
           "push_stock",
           "is_active",
           "free_quantity",
+          "online_quantity",
+          "stock_state",
           "last_pushed_qty",
           "last_pushed_at",
           "last_push_error",
@@ -25242,7 +25362,8 @@
                 "enum": [
                   "inventory",
                   "sample",
-                  "exhibition"
+                  "exhibition",
+                  "online"
                 ],
                 "type": "string"
               },
@@ -40729,6 +40850,109 @@
         "title": "ProductOrigin",
         "type": "string"
       },
+      "ProductPayout": {
+        "description": "One product (or one unmapped SKU, or the amounts not tied to any SKU) of a settlement.",
+        "properties": {
+          "channel_sku": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel Sku"
+          },
+          "deductions": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Deductions",
+            "type": "object"
+          },
+          "design_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Design No"
+          },
+          "gross": {
+            "title": "Gross",
+            "type": "string"
+          },
+          "mapped": {
+            "title": "Mapped",
+            "type": "boolean"
+          },
+          "net": {
+            "title": "Net",
+            "type": "string"
+          },
+          "other": {
+            "title": "Other",
+            "type": "string"
+          },
+          "product_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Id"
+          },
+          "product_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Key"
+          },
+          "product_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Name"
+          },
+          "units": {
+            "title": "Units",
+            "type": "string"
+          }
+        },
+        "required": [
+          "product_id",
+          "product_key",
+          "product_name",
+          "design_no",
+          "channel_sku",
+          "mapped",
+          "units",
+          "gross",
+          "deductions",
+          "other",
+          "net"
+        ],
+        "title": "ProductPayout",
+        "type": "object"
+      },
       "ProductPosition": {
         "description": "Where a product is: by warehouse and location, plus external holdings, in transit and party-owned stock.",
         "properties": {
@@ -53601,6 +53825,373 @@
         "title": "SettingsUpdate",
         "type": "object"
       },
+      "SettlementDetail": {
+        "properties": {
+          "channel_id": {
+            "format": "uuid",
+            "title": "Channel Id",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "deductions": {
+            "title": "Deductions",
+            "type": "string"
+          },
+          "external_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Ref"
+          },
+          "gross": {
+            "title": "Gross",
+            "type": "string"
+          },
+          "headings": {
+            "items": {
+              "$ref": "#/components/schemas/HeadingTotal"
+            },
+            "title": "Headings",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "line_count": {
+            "title": "Line Count",
+            "type": "integer"
+          },
+          "net": {
+            "title": "Net",
+            "type": "string"
+          },
+          "other": {
+            "title": "Other",
+            "type": "string"
+          },
+          "parser": {
+            "enum": [
+              "amazon",
+              "flipkart",
+              "generic"
+            ],
+            "title": "Parser",
+            "type": "string"
+          },
+          "period_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period From"
+          },
+          "period_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period To"
+          },
+          "source_file_id": {
+            "format": "uuid",
+            "title": "Source File Id",
+            "type": "string"
+          },
+          "source_file_name": {
+            "title": "Source File Name",
+            "type": "string"
+          },
+          "unmapped_count": {
+            "title": "Unmapped Count",
+            "type": "integer"
+          },
+          "unmapped_skus": {
+            "items": {
+              "$ref": "#/components/schemas/UnmappedSku"
+            },
+            "title": "Unmapped Skus",
+            "type": "array"
+          },
+          "uploaded_at": {
+            "format": "date-time",
+            "title": "Uploaded At",
+            "type": "string"
+          },
+          "uploaded_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uploaded By Name"
+          }
+        },
+        "required": [
+          "id",
+          "channel_id",
+          "parser",
+          "external_ref",
+          "period_from",
+          "period_to",
+          "source_file_id",
+          "source_file_name",
+          "uploaded_by_name",
+          "uploaded_at",
+          "currency",
+          "gross",
+          "deductions",
+          "other",
+          "net",
+          "line_count",
+          "unmapped_count",
+          "headings",
+          "unmapped_skus"
+        ],
+        "title": "SettlementDetail",
+        "type": "object"
+      },
+      "SettlementImport": {
+        "additionalProperties": false,
+        "properties": {
+          "file_id": {
+            "format": "uuid",
+            "title": "File Id",
+            "type": "string"
+          },
+          "parser": {
+            "anyOf": [
+              {
+                "enum": [
+                  "amazon",
+                  "flipkart",
+                  "generic"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parser"
+          },
+          "period_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period From"
+          },
+          "period_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period To"
+          }
+        },
+        "required": [
+          "file_id"
+        ],
+        "title": "SettlementImport",
+        "type": "object"
+      },
+      "SettlementRead": {
+        "properties": {
+          "channel_id": {
+            "format": "uuid",
+            "title": "Channel Id",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "deductions": {
+            "title": "Deductions",
+            "type": "string"
+          },
+          "external_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Ref"
+          },
+          "gross": {
+            "title": "Gross",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "line_count": {
+            "title": "Line Count",
+            "type": "integer"
+          },
+          "net": {
+            "title": "Net",
+            "type": "string"
+          },
+          "other": {
+            "title": "Other",
+            "type": "string"
+          },
+          "parser": {
+            "enum": [
+              "amazon",
+              "flipkart",
+              "generic"
+            ],
+            "title": "Parser",
+            "type": "string"
+          },
+          "period_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period From"
+          },
+          "period_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period To"
+          },
+          "source_file_id": {
+            "format": "uuid",
+            "title": "Source File Id",
+            "type": "string"
+          },
+          "source_file_name": {
+            "title": "Source File Name",
+            "type": "string"
+          },
+          "unmapped_count": {
+            "title": "Unmapped Count",
+            "type": "integer"
+          },
+          "uploaded_at": {
+            "format": "date-time",
+            "title": "Uploaded At",
+            "type": "string"
+          },
+          "uploaded_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uploaded By Name"
+          }
+        },
+        "required": [
+          "id",
+          "channel_id",
+          "parser",
+          "external_ref",
+          "period_from",
+          "period_to",
+          "source_file_id",
+          "source_file_name",
+          "uploaded_by_name",
+          "uploaded_at",
+          "currency",
+          "gross",
+          "deductions",
+          "other",
+          "net",
+          "line_count",
+          "unmapped_count"
+        ],
+        "title": "SettlementRead",
+        "type": "object"
+      },
+      "SettlementReport": {
+        "properties": {
+          "deduction_headings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Deduction Headings",
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ProductPayout"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "settlement": {
+            "$ref": "#/components/schemas/SettlementRead"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/ProductPayout"
+          }
+        },
+        "required": [
+          "settlement",
+          "deduction_headings",
+          "rows",
+          "totals"
+        ],
+        "title": "SettlementReport",
+        "type": "object"
+      },
       "ShiftMinutes": {
         "properties": {
           "code": {
@@ -58782,6 +59373,29 @@
           "card"
         ],
         "title": "UndoResult",
+        "type": "object"
+      },
+      "UnmappedSku": {
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "channel_sku": {
+            "title": "Channel Sku",
+            "type": "string"
+          },
+          "lines": {
+            "title": "Lines",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "channel_sku",
+          "lines",
+          "amount"
+        ],
+        "title": "UnmappedSku",
         "type": "object"
       },
       "UnplannedLine": {
@@ -80191,7 +80805,7 @@
     },
     "/api/v1/inventory/stock-by-category": {
       "get": {
-        "description": "Finished goods per product and warehouse: inventory, sample and exhibition stock, and what is on order.",
+        "description": "Finished goods per product and warehouse: inventory, sample, exhibition and online stock, and what is on order.",
         "operationId": "inventory_list_stock_by_category",
         "parameters": [
           {
@@ -80258,7 +80872,8 @@
                   "enum": [
                     "inventory",
                     "sample",
-                    "exhibition"
+                    "exhibition",
+                    "online"
                   ],
                   "type": "string"
                 },
@@ -82691,6 +83306,118 @@
         }
       }
     },
+    "/api/v1/marketplaces/channels/{channel_id}/settlements": {
+      "get": {
+        "description": "The channel's imported settlement reports, latest period first.",
+        "operationId": "marketplaces_list_settlements",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "channel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Channel Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SettlementRead"
+                  },
+                  "title": "Response Marketplaces List Settlements",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Settlements",
+        "tags": [
+          "marketplaces"
+        ],
+        "x-authz": {
+          "kind": "permission",
+          "permissions": [
+            "marketplaces.settlement.read"
+          ]
+        }
+      },
+      "post": {
+        "description": "Read an uploaded settlement report (CSV, TXT or XLSX stored with ``POST /files?purpose=import``) with the\nchannel's layout. Every amount keeps its heading; unmapped SKUs are listed. The same file imports once (409).",
+        "operationId": "marketplaces_import_settlement",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "channel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Channel Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettlementImport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Import Settlement",
+        "tags": [
+          "marketplaces"
+        ],
+        "x-authz": {
+          "kind": "permission",
+          "permissions": [
+            "marketplaces.settlement.import"
+          ]
+        }
+      }
+    },
     "/api/v1/marketplaces/channels/{channel_id}/simulate-order": {
       "post": {
         "description": "Demo: an order arrives for one listing and takes its stock out.",
@@ -82856,6 +83583,134 @@
           "kind": "permission",
           "permissions": [
             "marketplaces.channel.manage"
+          ]
+        }
+      }
+    },
+    "/api/v1/marketplaces/settlements/template.csv": {
+      "get": {
+        "description": "The generic settlement template (Pepperfry, the website): order_id, sku, heading, amount, kind, quantity, date.",
+        "operationId": "marketplaces_settlement_template",
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv; charset=utf-8": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Settlement Template",
+        "tags": [
+          "marketplaces"
+        ],
+        "x-authz": {
+          "kind": "permission",
+          "permissions": [
+            "marketplaces.settlement.read"
+          ]
+        }
+      }
+    },
+    "/api/v1/marketplaces/settlements/{settlement_id}": {
+      "get": {
+        "description": "Totals, the amount under each heading and the unmapped SKUs.",
+        "operationId": "marketplaces_get_settlement",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "settlement_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Settlement Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Settlement",
+        "tags": [
+          "marketplaces"
+        ],
+        "x-authz": {
+          "kind": "permission",
+          "permissions": [
+            "marketplaces.settlement.read"
+          ]
+        }
+      }
+    },
+    "/api/v1/marketplaces/settlements/{settlement_id}/by-product": {
+      "get": {
+        "description": "Per product (and design no): units, gross sales, each deduction heading, other amounts and net payout.",
+        "operationId": "marketplaces_settlement_by_product",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "settlement_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Settlement Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Settlement By Product",
+        "tags": [
+          "marketplaces"
+        ],
+        "x-authz": {
+          "kind": "permission",
+          "permissions": [
+            "marketplaces.settlement.read"
           ]
         }
       }
