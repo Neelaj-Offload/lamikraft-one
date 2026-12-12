@@ -131,6 +131,7 @@ EVENTS: tuple[dict, ...] = (
     {'name': 'sales.sample.delivered', 'version': 1, 'slice': 2, 'fields': ['sample_id', 'evidence_kind']},
     {'name': 'sales.sample.feedback_recorded', 'version': 1, 'slice': 2, 'fields': ['sample_id']},
     {'name': 'sales.sample.closed', 'version': 1, 'slice': 2, 'fields': ['sample_id']},
+    {'name': 'sales.sample.making_started', 'version': 1, 'slice': 7, 'fields': ['sample_id']},
     {'name': 'tasks.task.created', 'version': 1, 'slice': 1, 'fields': ['task_id', 'issue_id', 'kind', 'family', 'owner_user_id', 'assignee_user_id', 'due_at', 'from_state', 'to_state']},
     {'name': 'tasks.task.assigned', 'version': 1, 'slice': 1, 'fields': ['task_id', 'issue_id', 'kind', 'family', 'owner_user_id', 'assignee_user_id', 'due_at', 'from_state', 'to_state']},
     {'name': 'tasks.task.started', 'version': 1, 'slice': 1, 'fields': ['task_id', 'issue_id', 'kind', 'family', 'owner_user_id', 'assignee_user_id', 'due_at', 'from_state', 'to_state']},

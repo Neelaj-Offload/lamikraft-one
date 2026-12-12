@@ -241,6 +241,10 @@ CRM_TRIGGERS: dict[str, tuple[str, str]] = {
     "parties.activity.logged": ("app.modules.parties.rules.on_lead_event", "sales.lead_follow_up"),
     "parties.lead.stage_changed": ("app.modules.parties.rules.on_lead_event", "sales.lead_follow_up"),
     "parties.party.archived": ("app.modules.parties.rules.on_lead_event", "sales.lead_follow_up"),
+    # December scope L1: one "Catalogue changed" item per sales user per product per day
+    **{name: ("app.modules.tasks.rules.catalogue_notices.on_catalogue_event", "sales.catalogue_changes")
+       for name in ("catalogue.product.created", "catalogue.product.updated", "catalogue.product.archived",
+                    "catalogue.media.uploaded", "catalogue.media.deleted", "catalogue.media.primary_changed")},
 }
 
 
