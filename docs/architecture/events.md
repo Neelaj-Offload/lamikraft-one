@@ -324,6 +324,15 @@ other event). Payloads carry ids, digests and counts only; never paths with pers
 | `system.backup.failed` | 1 | 5 | backup_id, database, error_code | — |
 | `system.restore_rehearsal.completed` | 1 | 5 | backup_id, outcome (passed, failed), checks_passed, checks_failed | — |
 
+### 3.13 expenses (December 2026, lane L6)
+
+Reimbursement claims. Payloads carry ids, the claim number, the claimant, the category code and the version: never the
+amount, the description or a rejection reason.
+
+| Event | Version | Slice | Payload | Consumers |
+|---|---|---|---|---|
+| `expenses.claim.submitted` / `.approved` / `.rejected` / `.paid` | 1 | 8 | claim_id, claim_number, owner_user_id, category, version | tasks.rules (fin.expense_claims) |
+
 ## 4. Consumer index: briefing rule families (`tasks.rules`)
 
 | Slice | Family | Triggering events |
@@ -346,6 +355,7 @@ other event). Payloads carry ids, digests and counts only; never paths with pers
 | 4 | ops.shortages (live: one issue per short product × warehouse, causes — order lines, work-order materials — as evidence members), ops.picking, admin.stock_integrity (live), ops.production_dependencies (live: blocked work order with its shortage, overloaded day, incomplete rollup), ops.receipts, ops.qc, ops.dispatch_cutoffs, mgmt.decisions, mgmt.cross_team_blockers | §3.10 events; `inventory.pick_list.*`, `inventory.projection.mismatch_detected`, `production.capacity.overloaded`, `production.cost_rollup.computed` |
 | 5 | fin.invoice_suggestions, fin.invoice_approvals, fin.overdue_invoices, fin.unallocated_receipts, fin.accounting_sync, mgmt.margin_exceptions (mgmt.financial_visibility: not built) | §3.11 events |
 | 7 | sales.lead_follow_up (one open "Follow up with …" task per lead for its owner, due on the next follow-up date) | `parties.activity.logged`, `parties.lead.stage_changed`, `parties.party.archived` |
+| 8 | fin.expense_claims (a submitted claim asks the members who may approve it, never its claimant; an approved claim asks the members who may pay it) | `expenses.claim.submitted`, `.approved`, `.rejected`, `.paid` |
 
 Rules treat events as triggers and re-read authoritative state; a stale `aggregate_version` is ignored; replays and
 out-of-order deliveries create no new briefing version (tests B-02, B-03).

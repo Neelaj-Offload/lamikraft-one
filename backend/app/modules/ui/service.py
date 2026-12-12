@@ -54,7 +54,8 @@ NAV_AREAS: tuple[NavArea, ...] = (
     NavArea("sales", "/sales", "Sales", ("sales",)),
     NavArea("products", "/products", "Products", ("catalogue",)),
     NavArea("operations", "/operations", "Operations", ("challans", "cutting", "inventory", "procurement", "production", "logistics")),
-    NavArea("finance", "/finance", "Finance", ("finance",)),
+    # expenses: every member files reimbursement claims under Finance (December 2026, L6)
+    NavArea("finance", "/finance", "Finance", ("finance", "expenses")),
     NavArea("settings", "/settings", "Settings"),
 )
 
