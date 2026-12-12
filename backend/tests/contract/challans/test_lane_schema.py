@@ -16,6 +16,7 @@ from app.core.db.base import Base
 from app.modules.challans import events as ev
 from app.modules.challans.schemas import (
     ChallanOrigin,
+    ChallanPurpose,
     ChallanStatus,
     ChallanType,
     DestinationType,
@@ -40,6 +41,7 @@ ENUM_COLUMNS: dict[tuple[str, str], type[StrEnum]] = {
     ("challans_challan", "status"): ChallanStatus,
     ("challans_challan", "inventory_effect"): InventoryEffect,
     ("challans_challan", "origin"): ChallanOrigin,
+    ("challans_challan", "purpose"): ChallanPurpose,
     ("challans_challan_line", "line_type"): LineType,
     ("challans_return_link", "kind"): ReturnLinkKind,
     ("challans_challan_status_history", "action"): TransitionAction,
@@ -52,7 +54,8 @@ PAYLOADS: dict[str, type[BaseModel]] = {
     ev.RETURNABLE_DUE: ev.ReturnableDuePayload,
     ev.RETURNABLE_OVERDUE: ev.ReturnableDuePayload,
 }
-TABLES = {"challans_challan", "challans_challan_line", "challans_return_link", "challans_challan_revision", "challans_challan_status_history"}
+TABLES = {"challans_challan", "challans_challan_line", "challans_return_link", "challans_challan_revision", "challans_challan_status_history",
+          "challans_conversion"}
 
 
 def _tables() -> dict[str, type]:
@@ -144,6 +147,7 @@ def test_routes_declare_their_permissions() -> None:
         "/api/v1/challans/challans/{challan_id}/duplicate", "/api/v1/challans/challans/{challan_id}/revisions",
         "/api/v1/challans/challans/{challan_id}/revisions/{revision_no}", "/api/v1/challans/challans/{challan_id}/print",
         "/api/v1/challans/challans/{challan_id}/document.pdf", "/api/v1/challans/challans/{challan_id}/revisions/{revision_no}/document.pdf",
+        "/api/v1/challans/challans/{challan_id}/conversions",
     } == set(paths)
     for path, item in paths.items():
         for method, op in item.items():

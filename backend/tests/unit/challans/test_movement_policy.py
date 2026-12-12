@@ -48,7 +48,20 @@ def test_policy_matrix_all_types_and_invalid_combinations() -> None:
         for r in R:
             for d in D:
                 expected = (r not in rule.return_types) + (d not in rule.destinations)
+                # December scope L3: a returnable Transfer is only an exhibition; a Return goes to a warehouse only
+                # when it brings exhibition goods back
+                expected += (t == T.TRANSFER and r == RET) + (t == T.RETURN and d == D.WAREHOUSE)
                 assert len(mp.check_combination(t, r, d)) == expected, (t, r, d)
+
+
+def test_exhibition_purpose() -> None:
+    """December scope L3: an exhibition challan is a returnable Transfer to a warehouse, returned to a warehouse."""
+    assert mp.check_combination(T.TRANSFER, RET, D.WAREHOUSE, purpose="exhibition") == []
+    codes = {p.code for p in mp.check_combination(T.SAMPLE, NON, D.OFFICE, purpose="exhibition")}
+    assert codes == {"exhibition_is_a_transfer", "exhibition_must_be_returnable", "exhibition_goes_to_warehouse"}
+    assert mp.check_combination(T.RETURN, RET, D.WAREHOUSE, original_purpose="exhibition") == []
+    assert {p.code for p in mp.check_combination(T.RETURN, RET, D.WAREHOUSE)} == {"destination_not_allowed"}
+    assert {p.code for p in mp.check_combination(T.TRANSFER, RET, D.WAREHOUSE)} == {"return_type_not_allowed"}
 
 
 def test_defaults_direction_and_party_roles() -> None:
