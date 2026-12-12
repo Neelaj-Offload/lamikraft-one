@@ -93,7 +93,7 @@ def _record_returns(uow: UnitOfWork, challan: Challan, lines: list[ChallanLine])
     errors = []
     for oid, qty in wanted.items():
         original = originals[oid]
-        if qty > Decimal(original.quantity) - Decimal(original.returned_qty):
+        if qty > service.outstanding(original):
             errors.append(
                 {
                     "loc": ["body", "lines"],
@@ -269,19 +269,22 @@ def _auto_close_original(uow: UnitOfWork, challan: Challan) -> None:
     original = uow.session.scalars(
         select(Challan).where(Challan.id == challan.original_challan_id).with_for_update()
     ).first()
-    if (
-        original is None
-        or original.status != ChallanStatus.ISSUED.value
-        or original.return_type != ReturnType.RETURNABLE.value
-    ):
-        return
+    if original is not None:
+        close_when_settled(uow, original, f"All lines returned on {challan.challan_number}")
+
+
+def close_when_settled(uow: UnitOfWork, original: Challan, reason: str) -> bool:
+    """Close an issued returnable challan (locked by the caller) once nothing is still out on any line: every line
+    returned or (job work, December scope L3) converted. Returns whether it closed."""
+    if original.status != ChallanStatus.ISSUED.value or original.return_type != ReturnType.RETURNABLE.value:
+        return False
     lines = service.lines_of(uow, original)
-    if not lines or any(Decimal(ln.returned_qty) < Decimal(ln.quantity) for ln in lines):
-        return
+    if not lines or any(service.outstanding(ln) > 0 for ln in lines):
+        return False
     original.status = ChallanStatus.CLOSED.value
     original.closed_at = uow.now()
     original.closed_by = uow.actor.user_id
-    original.close_reason = f"All lines returned on {challan.challan_number}"
+    original.close_reason = reason
     original.updated_at = uow.now()
     uow.flush()
     uow.add(
@@ -311,6 +314,7 @@ def _auto_close_original(uow: UnitOfWork, challan: Challan) -> None:
         resource_label=original.challan_number,
         details={"from_status": "issued", "to_status": "closed", "reason_code": "all_returned"},
     )
+    return True
 
 
 def transition_challan(uow: UnitOfWork, challan_id: uuid.UUID, data: ChallanTransition) -> Challan:

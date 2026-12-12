@@ -15,6 +15,7 @@ from typing import Any
 
 from app.modules.challans.models import (
     Challan,
+    ChallanConversion,
     ChallanLine,
     ChallanReturnLink,
     ChallanRevision,
@@ -88,8 +89,18 @@ RETURN_LINK_POLICY = ResourcePolicy(
     archived_column=None,
 )
 
+#: December scope L3: job-work conversions are children of their job-work challan
+CONVERSION_POLICY = ResourcePolicy(
+    resource_type="challans.conversion",
+    model=ChallanConversion,
+    permission_prefix="challans.challan",
+    parent=ParentRef("challans.challan", "challan_id"),
+    archived_column=None,
+)
+
 POLICIES = [
     CHALLAN_POLICY,
+    CONVERSION_POLICY,
     CHALLAN_LINE_POLICY,
     CHALLAN_HISTORY_POLICY,
     CHALLAN_REVISION_POLICY,

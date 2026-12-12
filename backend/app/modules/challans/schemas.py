@@ -76,6 +76,13 @@ class TransitionAction(StrEnum):
     CANCEL = "cancel"
 
 
+class ChallanPurpose(StrEnum):
+    """December scope L3: what a challan is for, beyond its type (NULL: an ordinary movement)."""
+
+    #: a returnable Transfer into a warehouse's EXHIB location; returning it moves the stock back
+    EXHIBITION = "exhibition"
+
+
 class ReturnLinkKind(StrEnum):
     RETURNED = "returned"
 
@@ -166,6 +173,11 @@ class _Header(BaseModel):
     expected_return_date: date | None = None
     #: Return challans: the issued challan the goods come back against
     original_challan_id: uuid.UUID | None = None
+    #: December scope L3: ``exhibition`` (a returnable Transfer into the destination warehouse's EXHIB location)
+    purpose: ChallanPurpose | None = None
+    exhibition_name: OptName | None = None
+    exhibition_starts_on: date | None = None
+    exhibition_ends_on: date | None = None
 
 
 class ChallanUpdate(_Header):
@@ -250,6 +262,8 @@ class ChallanFilters(BaseModel):
     date_from: date | None = None
     date_to: date | None = None
     pending_returnable: bool = False
+    #: December scope L3: only challans with this purpose (``exhibition``)
+    purpose: ChallanPurpose | None = None
     scope: Literal["mine", "all"] = "all"
     include_deleted: bool = False
 
@@ -299,6 +313,11 @@ class ChallanSummaryRow(BaseModel):
     #: returnable quantity still out per unit (issued returnable challans only; never added across units)
     outstanding_by_unit: dict[str, DecimalStr]
     expected_return_date: date | None
+    #: December scope L3: ``exhibition`` and the exhibition's name and dates (null for ordinary challans)
+    purpose: ChallanPurpose | None = None
+    exhibition_name: str | None = None
+    exhibition_starts_on: date | None = None
+    exhibition_ends_on: date | None = None
     owner: ChallanUserRef
     created_by: ChallanUserRef | None
     branch_id: uuid.UUID | None
@@ -323,6 +342,8 @@ class ChallanLineRead(BaseModel):
     remarks: str | None
     original_line_id: uuid.UUID | None
     returned_quantity: DecimalStr
+    #: December scope L3: job-work quantity the vendor converted (consumed against a receipt; not coming back)
+    converted_quantity: DecimalStr = "0"
     outstanding_quantity: DecimalStr
     #: Slice 4: explicitly non-stock (no movement), the order line delivered and the lot shipped
     is_non_stock: bool = False
@@ -388,9 +409,50 @@ class ChallanDetail(ChallanSummaryRow):
     lines: list[ChallanLineRead]
     #: returns recorded against this challan (as the original) and made by it (as a return challan)
     return_links: list[ReturnLinkRead]
+    #: December scope L3: job-work conversions recorded against this challan, oldest first
+    conversions: list[ChallanConversionRead] = Field(default_factory=list)
     history: list[ChallanHistoryRead]
     capabilities: dict[str, Capability]
     allowed_transitions: list[TransitionRead]
+
+
+class ChallanConversionLineIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    #: a line of the job-work challan
+    line_id: uuid.UUID
+    #: in the line's unit; at most what is still out on the line
+    quantity: DecimalStr = Field(gt=0)
+
+
+class ChallanConversionCreate(BaseModel):
+    """December scope L3: record job-work material as converted by the vendor (consumed against a receipt)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    expected_version: int
+    #: the receipt it is recorded against: the inward challan, GRN or the vendor's delivery note number
+    reference: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+    note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] | None = None
+    lines: list[ChallanConversionLineIn] = Field(min_length=1, max_length=200)
+
+
+class ChallanConversionLineRead(BaseModel):
+    line_id: uuid.UUID
+    line_no: int | None
+    item_name: str | None
+    quantity: DecimalStr
+    unit: str
+
+
+class ChallanConversionRead(BaseModel):
+    id: uuid.UUID
+    reference: str
+    note: str | None
+    posting_id: uuid.UUID | None
+    lines: list[ChallanConversionLineRead]
+    created_at: datetime
+    created_by: ChallanUserRef | None
 
 
 class ChallanRevisionSummary(BaseModel):
@@ -446,6 +508,12 @@ class ChallanPrintParty(BaseModel):
     lines: list[str]
 
 
+class ChallanPrintExhibition(BaseModel):
+    name: str
+    starts_on: date | None
+    ends_on: date | None
+
+
 class ChallanPrint(BaseModel):
     """Everything the browser print view shows; the same data the PDF is rendered from. Never includes internal
     notes."""
@@ -459,6 +527,8 @@ class ChallanPrint(BaseModel):
     destination_label: str
     reference_no: str | None
     expected_return_date: date | None
+    #: December scope L3: the exhibition the goods go to (exhibition challans only)
+    exhibition: ChallanPrintExhibition | None = None
     company_name: str
     company_lines: list[str]
     #: labels of company-identity values that are not configured (printed as placeholders)
@@ -513,3 +583,6 @@ HistoryRead = ChallanHistoryRead
 PrintLine = ChallanPrintLine
 PrintParty = ChallanPrintParty
 UserRef = ChallanUserRef
+
+ChallanDetail.model_rebuild()
+ChallanPrint.model_rebuild()

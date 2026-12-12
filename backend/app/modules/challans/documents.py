@@ -47,6 +47,9 @@ from app.modules.challans.schemas import (
     PrintParty,
     ReturnType,
 )
+from app.modules.challans.schemas import (
+    ChallanPrintExhibition as PrintExhibition,
+)
 from app.platform.uow import UnitOfWork
 
 DOCUMENT_TITLE = "Delivery challan"
@@ -224,6 +227,18 @@ def build_snapshot(
                 else None,
             },
         },
+        **(
+            {
+                # December scope L3: only exhibition challans carry this key (older snapshots stay byte-identical)
+                "exhibition": {
+                    "name": challan.exhibition_name,
+                    "starts_on": challan.exhibition_starts_on.isoformat() if challan.exhibition_starts_on else None,
+                    "ends_on": challan.exhibition_ends_on.isoformat() if challan.exhibition_ends_on else None,
+                }
+            }
+            if challan.purpose == "exhibition" and challan.exhibition_name
+            else {}
+        ),
         "to_block": _to_block(challan, party_number),
         "lines": [
             {
@@ -273,7 +288,19 @@ def _meta(snapshot: dict[str, Any]) -> list[tuple[str, str]]:
         meta.append(("Reference", h["reference_no"]))
     if h.get("expected_return_date"):
         meta.append(("Expected return", format_date(date.fromisoformat(h["expected_return_date"]))))
+    exhibition = snapshot.get("exhibition")
+    if exhibition:
+        meta.append(("Exhibition", exhibition["name"]))
+        dates = _exhibition_dates(exhibition)
+        if dates:
+            meta.append(("Exhibition dates", dates))
     return meta
+
+
+def _exhibition_dates(exhibition: dict[str, Any]) -> str | None:
+    starts, ends = exhibition.get("starts_on"), exhibition.get("ends_on")
+    parts = [format_date(date.fromisoformat(d)) for d in (starts, ends) if d]
+    return " to ".join(parts) if parts else None
 
 
 def _rows(snapshot: dict[str, Any]) -> list[list[str]]:
@@ -347,6 +374,17 @@ def print_data(snapshot: dict[str, Any]) -> ChallanPrint:
         reference_no=h.get("reference_no"),
         expected_return_date=date.fromisoformat(h["expected_return_date"])
         if h.get("expected_return_date")
+        else None,
+        exhibition=PrintExhibition(
+            name=snapshot["exhibition"]["name"],
+            starts_on=date.fromisoformat(snapshot["exhibition"]["starts_on"])
+            if snapshot["exhibition"].get("starts_on")
+            else None,
+            ends_on=date.fromisoformat(snapshot["exhibition"]["ends_on"])
+            if snapshot["exhibition"].get("ends_on")
+            else None,
+        )
+        if snapshot.get("exhibition")
         else None,
         company_name=company["display_name"],
         company_lines=list(company["lines"]),
