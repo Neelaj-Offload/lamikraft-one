@@ -69,6 +69,7 @@ from app.modules.sales.schemas import (
     SampleCreate,
     SampleFilters,
     SampleLineage,
+    SampleOverview,
     SampleRead,
     SampleStatus,
     SampleTransition,
@@ -668,6 +669,13 @@ def list_samples(actor: Actor, filters: Annotated[SampleFilters, Depends(_sample
 @router.get("/samples/status-counts", openapi_extra=requires("sales.sample.read"))
 def get_sample_status_counts(actor: Actor, filters: Annotated[SampleFilters, Depends(_sample_filters)]) -> dict[str, int]:
     return service.sample_status_counts(actor, filters)
+
+
+@router.get("/samples/overview", openapi_extra=requires("sales.sample.read"))
+def get_sample_overview(actor: Actor) -> SampleOverview:
+    """Open sample orders, samples being made, samples made and sent, SAMPLE stock per product (with stock read
+    access) and the customers who received samples, within the caller's sample scope."""
+    return service.sample_overview(actor)
 
 
 @router.post("/samples", status_code=201, openapi_extra=requires("sales.sample.create"))

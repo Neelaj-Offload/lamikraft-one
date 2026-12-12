@@ -48,7 +48,8 @@ def test_sample_lifecycle_lineage_and_numbering(world: SalesWorld) -> None:
     assert (s1.sample_number, s2.sample_number) == ("SMP-2026-0001", "SMP-2026-0002")
     assert (s1.quote_number, s1.custom_code, s1.description, s1.status) == (q.quote_number, custom.custom_code, "Oak tray sample variant", "requested")
     assert s2.description == product_name("OAK_TRAY")  # the product name when no description is given
-    assert [t.action for t in s1.allowed_transitions] == ["dispatch", "cancel"]
+    # dispatch stays the main step; "start making" (December scope L1) is the optional one for samples not in stock
+    assert [t.action for t in s1.allowed_transitions] == ["dispatch", "start_making", "cancel"]
     with pytest.raises(ValidationFailed):  # a dispatch needs a courier reference or a challan
         _move(world, MEERA, s1.id, "dispatch")
     with pytest.raises(InvalidTransition):

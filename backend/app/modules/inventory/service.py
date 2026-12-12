@@ -109,6 +109,7 @@ __all__ = [
     "reserved_by_demand",
     "resolve_warehouse",
     "reverse_posting",
+    "sample_stock_by_product",
     "stock_quantity",
     "summary_of",
     "warehouse_location",
@@ -233,3 +234,28 @@ def record_measured_lot(
                    thickness_mm=thickness_mm, grain_axis=grain_axis),
     )
     return lot.id
+
+
+def sample_stock_by_product(uow: UnitOfWork, *, limit: int = 50) -> list[tuple[uuid.UUID, str, str, Decimal, str]]:
+    """SAMPLE-category stock on hand per product across every warehouse (``inventory.stock.read``), largest first:
+    ``(product_id, product_key, product_name, quantity, uom)``. Products with nothing on hand are left out."""
+    from sqlalchemy import and_, func
+
+    from app.modules.catalogue.models import Product
+    from app.modules.inventory.models import Location, StockBalance
+
+    uow.actor.require("inventory.stock.read")
+    total = func.sum(StockBalance.quantity)
+    rows = uow.session.execute(
+        select(Product.id, Product.product_key, Product.product_name, total,
+               func.coalesce(Product.stock_uom_code, Product.unit_of_sale))
+        .select_from(StockBalance)
+        .join(Location, and_(Location.id == StockBalance.location_id, Location.company_id == StockBalance.company_id))
+        .join(Product, and_(Product.id == StockBalance.product_id, Product.company_id == StockBalance.company_id))
+        .where(StockBalance.company_id == uow.actor.company_id, Location.stock_category == "sample")
+        .group_by(Product.id, Product.product_key, Product.product_name, Product.stock_uom_code, Product.unit_of_sale)
+        .having(total > 0)
+        .order_by(total.desc(), Product.product_key)
+        .limit(max(1, min(limit, 200)))
+    ).all()
+    return [(r[0], r[1], r[2], Decimal(r[3]), r[4] or "pcs") for r in rows]
