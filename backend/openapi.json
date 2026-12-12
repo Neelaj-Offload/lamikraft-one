@@ -9574,6 +9574,516 @@
         "title": "ChecklistItem",
         "type": "object"
       },
+      "ClaimCreate": {
+        "properties": {
+          "amount": {
+            "examples": [
+              "5760.00"
+            ],
+            "pattern": "^-?\\d{1,14}(\\.\\d{1,6})?$",
+            "title": "Amount",
+            "type": "string"
+          },
+          "category": {
+            "maxLength": 40,
+            "minLength": 2,
+            "title": "Category",
+            "type": "string"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "enum": [
+                  "INR",
+                  "EUR",
+                  "USD",
+                  "GBP"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "description": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Description",
+            "type": "string"
+          },
+          "expense_date": {
+            "format": "date",
+            "title": "Expense Date",
+            "type": "string"
+          },
+          "receipt_file_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt File Id"
+          },
+          "submit": {
+            "default": false,
+            "title": "Submit",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "expense_date",
+          "category",
+          "amount",
+          "description"
+        ],
+        "title": "ClaimCreate",
+        "type": "object"
+      },
+      "ClaimOptions": {
+        "description": "What a claimant may choose: the categories (``expenses_policy``) and the currencies, base currency first.",
+        "properties": {
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/ExpenseCategory"
+            },
+            "title": "Categories",
+            "type": "array"
+          },
+          "currencies": {
+            "items": {
+              "enum": [
+                "INR",
+                "EUR",
+                "USD",
+                "GBP"
+              ],
+              "type": "string"
+            },
+            "title": "Currencies",
+            "type": "array"
+          },
+          "default_currency": {
+            "enum": [
+              "INR",
+              "EUR",
+              "USD",
+              "GBP"
+            ],
+            "title": "Default Currency",
+            "type": "string"
+          }
+        },
+        "required": [
+          "categories",
+          "default_currency",
+          "currencies"
+        ],
+        "title": "ClaimOptions",
+        "type": "object"
+      },
+      "ClaimRead": {
+        "properties": {
+          "allowed_transitions": {
+            "items": {
+              "$ref": "#/components/schemas/app__core__http__capabilities__TransitionRead"
+            },
+            "title": "Allowed Transitions",
+            "type": "array"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "approved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved At"
+          },
+          "approved_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExpenseUserRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "capabilities": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Capability"
+            },
+            "title": "Capabilities",
+            "type": "object"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "category_label": {
+            "title": "Category Label",
+            "type": "string"
+          },
+          "claim_number": {
+            "title": "Claim Number",
+            "type": "string"
+          },
+          "claimant": {
+            "$ref": "#/components/schemas/ExpenseUserRef"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "expense_date": {
+            "format": "date",
+            "title": "Expense Date",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "paid_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid At"
+          },
+          "paid_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExpenseUserRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "paid_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid On"
+          },
+          "payment_reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Reference"
+          },
+          "receipt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClaimReceipt"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rejected_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejected At"
+          },
+          "rejected_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExpenseUserRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rejection_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejection Reason"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "submitted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted At"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "claim_number",
+          "claimant",
+          "expense_date",
+          "category",
+          "category_label",
+          "amount",
+          "description",
+          "receipt",
+          "status",
+          "submitted_at",
+          "approved_by",
+          "approved_at",
+          "rejected_by",
+          "rejected_at",
+          "rejection_reason",
+          "paid_by",
+          "paid_at",
+          "paid_on",
+          "payment_reference",
+          "created_at",
+          "version",
+          "capabilities",
+          "allowed_transitions"
+        ],
+        "title": "ClaimRead",
+        "type": "object"
+      },
+      "ClaimReceipt": {
+        "properties": {
+          "content_type": {
+            "title": "Content Type",
+            "type": "string"
+          },
+          "file_id": {
+            "format": "uuid",
+            "title": "File Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file_id",
+          "name",
+          "content_type",
+          "url"
+        ],
+        "title": "ClaimReceipt",
+        "type": "object"
+      },
+      "ClaimStatus": {
+        "enum": [
+          "draft",
+          "submitted",
+          "approved",
+          "rejected",
+          "paid"
+        ],
+        "title": "ClaimStatus",
+        "type": "string"
+      },
+      "ClaimTransition": {
+        "properties": {
+          "action": {
+            "enum": [
+              "submit",
+              "approve",
+              "reject",
+              "pay"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "expected_version": {
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "payment_reference": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Reference"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "action",
+          "expected_version"
+        ],
+        "title": "ClaimTransition",
+        "type": "object"
+      },
+      "ClaimUpdate": {
+        "description": "Dirty fields of a draft plus ``expected_version``; ``receipt_file_id: null`` removes the receipt.",
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "examples": [
+                  "5760.00"
+                ],
+                "pattern": "^-?\\d{1,14}(\\.\\d{1,6})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "minLength": 2,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "enum": [
+                  "INR",
+                  "EUR",
+                  "USD",
+                  "GBP"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "expected_version": {
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "expense_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expense Date"
+          },
+          "receipt_file_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt File Id"
+          }
+        },
+        "required": [
+          "expected_version"
+        ],
+        "title": "ClaimUpdate",
+        "type": "object"
+      },
       "ClarificationCard": {
         "properties": {
           "kind": {
@@ -17319,6 +17829,54 @@
           "expected_date"
         ],
         "title": "ExpectedDateChange",
+        "type": "object"
+      },
+      "ExpenseCategory": {
+        "properties": {
+          "code": {
+            "maxLength": 40,
+            "minLength": 2,
+            "title": "Code",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "label"
+        ],
+        "title": "ExpenseCategory",
+        "type": "object"
+      },
+      "ExpenseUserRef": {
+        "properties": {
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "display_name"
+        ],
+        "title": "ExpenseUserRef",
         "type": "object"
       },
       "ExplainView": {
@@ -30189,6 +30747,45 @@
         "title": "OrderWarehouseRef",
         "type": "object"
       },
+      "OtherCurrency": {
+        "properties": {
+          "credit_notes": {
+            "default": 0,
+            "title": "Credit Notes",
+            "type": "integer"
+          },
+          "currency": {
+            "enum": [
+              "INR",
+              "EUR",
+              "USD",
+              "GBP"
+            ],
+            "title": "Currency",
+            "type": "string"
+          },
+          "invoices": {
+            "default": 0,
+            "title": "Invoices",
+            "type": "integer"
+          },
+          "reimbursements": {
+            "default": 0,
+            "title": "Reimbursements",
+            "type": "integer"
+          },
+          "vendor_bills": {
+            "default": 0,
+            "title": "Vendor Bills",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "currency"
+        ],
+        "title": "OtherCurrency",
+        "type": "object"
+      },
       "OutboxKind": {
         "enum": [
           "session",
@@ -31945,6 +32542,37 @@
           "offset"
         ],
         "title": "Page[ChangeRead]",
+        "type": "object"
+      },
+      "Page_ClaimRead_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ClaimRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[ClaimRead]",
         "type": "object"
       },
       "Page_CostRollupRead_": {
@@ -36282,6 +36910,178 @@
           "expected_version"
         ],
         "title": "PlanUpdate",
+        "type": "object"
+      },
+      "PnlReport": {
+        "properties": {
+          "cost_of_goods": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PnlRow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "credit_notes": {
+            "$ref": "#/components/schemas/PnlRow"
+          },
+          "currency": {
+            "enum": [
+              "INR",
+              "EUR",
+              "USD",
+              "GBP"
+            ],
+            "title": "Currency",
+            "type": "string"
+          },
+          "date_from": {
+            "format": "date",
+            "title": "Date From",
+            "type": "string"
+          },
+          "date_to": {
+            "format": "date",
+            "title": "Date To",
+            "type": "string"
+          },
+          "gross_margin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PnlRow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "invoiced": {
+            "$ref": "#/components/schemas/PnlRow"
+          },
+          "lines_without_cost": {
+            "title": "Lines Without Cost",
+            "type": "integer"
+          },
+          "months": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Months",
+            "type": "array"
+          },
+          "net": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PnlRow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "net_sales": {
+            "$ref": "#/components/schemas/PnlRow"
+          },
+          "other_currencies": {
+            "items": {
+              "$ref": "#/components/schemas/OtherCurrency"
+            },
+            "title": "Other Currencies",
+            "type": "array"
+          },
+          "redacted_fields": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Redacted Fields",
+            "type": "array"
+          },
+          "reimbursements": {
+            "items": {
+              "$ref": "#/components/schemas/PnlRow"
+            },
+            "title": "Reimbursements",
+            "type": "array"
+          },
+          "reimbursements_total": {
+            "$ref": "#/components/schemas/PnlRow"
+          },
+          "uncosted_lines": {
+            "items": {
+              "$ref": "#/components/schemas/UncostedLine"
+            },
+            "title": "Uncosted Lines",
+            "type": "array"
+          },
+          "vendor_bills": {
+            "items": {
+              "$ref": "#/components/schemas/PnlRow"
+            },
+            "title": "Vendor Bills",
+            "type": "array"
+          },
+          "vendor_bills_total": {
+            "$ref": "#/components/schemas/PnlRow"
+          }
+        },
+        "required": [
+          "currency",
+          "date_from",
+          "date_to",
+          "months",
+          "invoiced",
+          "credit_notes",
+          "net_sales",
+          "vendor_bills",
+          "vendor_bills_total",
+          "reimbursements",
+          "reimbursements_total",
+          "lines_without_cost",
+          "uncosted_lines",
+          "other_currencies"
+        ],
+        "title": "PnlReport",
+        "type": "object"
+      },
+      "PnlRow": {
+        "properties": {
+          "amounts": {
+            "items": {
+              "examples": [
+                "5760.00"
+              ],
+              "pattern": "^-?\\d{1,14}(\\.\\d{1,6})?$",
+              "type": "string"
+            },
+            "title": "Amounts",
+            "type": "array"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "total": {
+            "examples": [
+              "5760.00"
+            ],
+            "pattern": "^-?\\d{1,14}(\\.\\d{1,6})?$",
+            "title": "Total",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "amounts",
+          "total"
+        ],
+        "title": "PnlRow",
         "type": "object"
       },
       "PoCreate": {
@@ -58704,6 +59504,47 @@
         "title": "UiPreferencesPatch",
         "type": "object"
       },
+      "UncostedLine": {
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "document_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Number"
+          },
+          "invoice_id": {
+            "format": "uuid",
+            "title": "Invoice Id",
+            "type": "string"
+          },
+          "line_no": {
+            "title": "Line No",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "invoice_id",
+          "document_number",
+          "line_no",
+          "description",
+          "reason"
+        ],
+        "title": "UncostedLine",
+        "type": "object"
+      },
       "UndoInfo": {
         "description": "Design section 9 \"Undo\": the receipt behind the card and whether it can still be reverted.",
         "properties": {
@@ -71253,6 +72094,394 @@
         }
       }
     },
+    "/api/v1/expenses/claims": {
+      "get": {
+        "description": "Claims the caller may read, newest first (``mine=true``: the caller's own). Rows carry ``capabilities`` and\n``allowed_transitions`` so approve, reject and pay can be offered inline.",
+        "operationId": "expenses_list_claims",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "mine",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Mine",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/ClaimStatus"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_ClaimRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Claims",
+        "tags": [
+          "expenses"
+        ],
+        "x-authz": {
+          "kind": "permission",
+          "permissions": [
+            "expenses.claim.read"
+          ]
+        }
+      },
+      "post": {
+        "description": "A new claim of the caller's own (a draft, or submitted at once with ``submit: true``).",
+        "operationId": "expenses_create_claim",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClaimCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Claim",
+        "tags": [
+          "expenses"
+        ],
+        "x-authz": {
+          "kind": "permission",
+          "permissions": [
+            "expenses.claim.create"
+          ]
+        }
+      }
+    },
+    "/api/v1/expenses/claims/{claim_id}": {
+      "get": {
+        "operationId": "expenses_get_claim",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "claim_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Claim Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Claim",
+        "tags": [
+          "expenses"
+        ],
+        "x-authz": {
+          "kind": "permission",
+          "permissions": [
+            "expenses.claim.read"
+          ]
+        }
+      },
+      "patch": {
+        "description": "Edit the caller's own draft (date, category, amount, description, receipt).",
+        "operationId": "expenses_update_claim",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "claim_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Claim Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClaimUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Claim",
+        "tags": [
+          "expenses"
+        ],
+        "x-authz": {
+          "kind": "permission",
+          "permissions": [
+            "expenses.claim.update"
+          ]
+        }
+      }
+    },
+    "/api/v1/expenses/claims/{claim_id}/transitions": {
+      "post": {
+        "description": "``submit`` (the claimant's draft), ``approve`` / ``reject`` (with a reason; never the claimant), ``pay``\n(an approved claim; optional payment reference).",
+        "operationId": "expenses_transition_claim",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "claim_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Claim Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClaimTransition"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Transition Claim",
+        "tags": [
+          "expenses"
+        ],
+        "x-authz": {
+          "kind": "permission",
+          "permissions": [
+            "expenses.claim.update",
+            "expenses.claim.approve",
+            "expenses.claim.execute"
+          ]
+        }
+      }
+    },
+    "/api/v1/expenses/options": {
+      "get": {
+        "description": "The categories a claim can carry (the ``expenses_policy`` setting) and the currencies, base currency first.",
+        "operationId": "expenses_get_claim_options",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimOptions"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Claim Options",
+        "tags": [
+          "expenses"
+        ],
+        "x-authz": {
+          "kind": "permission",
+          "permissions": [
+            "expenses.claim.create"
+          ]
+        }
+      }
+    },
     "/api/v1/files": {
       "post": {
         "operationId": "files_upload_file",
@@ -73222,6 +74451,102 @@
             "finance.invoice.update",
             "finance.invoice.approve",
             "finance.invoice.issue"
+          ]
+        }
+      }
+    },
+    "/api/v1/finance/pnl": {
+      "get": {
+        "description": "Sales (issued invoices net of tax, less credit notes), cost of goods from the costs of record (lines without a\ncost are counted and listed), gross margin, vendor bills by vendor, paid reimbursements by category and net, one\ncolumn per month from ``from`` to ``to`` (default: the last six months), in one currency (default: the company's\nbase currency; other currencies are counted, never converted). Cost, gross margin and net need\n``pricing.cost.read``.",
+        "operationId": "finance_get_profit_and_loss",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "currency",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "INR",
+                    "EUR",
+                    "USD",
+                    "GBP"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Currency"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PnlReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Profit And Loss",
+        "tags": [
+          "finance"
+        ],
+        "x-authz": {
+          "kind": "permission",
+          "permissions": [
+            "finance.report.read"
           ]
         }
       }
