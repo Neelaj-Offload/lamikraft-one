@@ -702,13 +702,13 @@ def list_stock_by_category(
     q: Annotated[str | None, Query(max_length=200)] = None,
     warehouse_id: uuid.UUID | None = None,
     market: Literal["domestic", "export"] | None = None,
-    category: Literal["inventory", "sample", "exhibition"] | None = None,
+    category: Literal["inventory", "sample", "exhibition", "online"] | None = None,
     design: Annotated[str | None, Query(max_length=20)] = None,
     include_all_classes: bool = False,
     limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> Page[categories.CategoryRow]:
-    """Finished goods per product and warehouse: inventory, sample and exhibition stock, and what is on order."""
+    """Finished goods per product and warehouse: inventory, sample, exhibition and online stock, and what is on order."""
     filters = categories.CategoryFilters(q=q, warehouse_id=warehouse_id, market=market, category=category, design=design,
                                          include_all_classes=include_all_classes)
     return categories.stock_by_category(actor, filters, limit=limit, offset=offset)

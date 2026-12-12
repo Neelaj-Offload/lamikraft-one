@@ -46,7 +46,7 @@ class LocationRef(BaseModel):
     name: str
     location_type: LocationType
     warehouse_id: uuid.UUID | None
-    stock_category: Literal["inventory", "sample", "exhibition"] | None = None
+    stock_category: Literal["inventory", "sample", "exhibition", "online"] | None = None
 
 
 class ProductRef(BaseModel):

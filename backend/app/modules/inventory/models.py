@@ -130,7 +130,8 @@ class Location(TenantEntity, Base):
     #: the warehouse's default internal location (picking and put-away when no bin is named)
     is_default: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
-    #: inventory / sample / exhibition (module 4): one stock pool split by category; NULL for non-stock locations
+    #: inventory / sample / exhibition / online (module 4, December L2): one stock pool split by category; NULL for
+    #: non-stock locations
     stock_category: Mapped[str | None] = mapped_column(String(20), nullable=True)
 
     __table_args__ = (
@@ -168,7 +169,8 @@ class Location(TenantEntity, Base):
         CheckConstraint("NOT is_default OR location_type = 'internal'", name="default_is_internal"),
         CheckConstraint("NOT counts_available OR is_stock_bearing", name="available_is_stock_bearing"),
         CheckConstraint(
-            "stock_category IS NULL OR stock_category IN ('inventory', 'sample', 'exhibition')", name="stock_category_values"
+            "stock_category IS NULL OR stock_category IN ('inventory', 'sample', 'exhibition', 'online')",
+            name="stock_category_values",
         ),
         CheckConstraint(
             "stock_category IS NULL OR (location_type = 'internal' AND warehouse_id IS NOT NULL)",

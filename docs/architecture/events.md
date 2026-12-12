@@ -192,6 +192,7 @@ slice in which the consumer arrives when later than the emitter).
 | `sales.proforma.created` / `.issued` / `.cancelled` | 1 | 7 | proforma_id, pi_number, quote_id, party_id | — (activity feed) |
 | `marketplaces.order.imported` | 1 | 7 | channel_id, order_id, status | — |
 | `marketplaces.sync.completed` | 1 | 7 | channel_id, orders_posted, orders_held | — |
+| `marketplaces.settlement.imported` | 1 | 7 | channel_id, settlement_id, parser, line_count, unmapped_count | — |
 | `sales.sample.delivered` | 1 | 2 | sample_id, evidence_kind | tasks.rules (sales.samples: PREPARE_FOLLOWUP recommendation) |
 | `sales.sample.feedback_recorded` / `.closed` | 1 | 2 | sample_id | tasks.rules |
 
