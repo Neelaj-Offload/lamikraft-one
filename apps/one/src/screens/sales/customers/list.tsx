@@ -4,10 +4,10 @@ import { useQuery } from "@tanstack/react-query";
 import type { Route } from "next";
 import { useRouter } from "next/navigation";
 import { useScreenContribution } from "@/features/assistant/screen-context-store";
-import { fetchParties, PARTIES_PAGE_SIZE } from "@/features/parties/api";
-import { partyListHref, partyListParams, partyListQueryKey, type PartyListState } from "@/features/parties/list-state";
-import { CUSTOMER_TYPES, PARTY_ROLES, type PartyStatus, type PartySummary } from "@/features/parties/types";
+import { PARTIES_PAGE_SIZE } from "@/features/parties/api";
+import { CUSTOMER_TYPES, PARTY_ROLES, type PartyStatus } from "@/features/parties/types";
 import { useSession } from "@/lib/session/context";
+import { fetchCustomerRows, type CustomerRow } from "~/data/leads";
 import { Page, PageHeader } from "~/shell/page";
 import { ErrorBlock } from "~/shell/states";
 import {
@@ -30,7 +30,9 @@ import {
   type Column,
   type MenuItem,
 } from "~/ui";
+import { MARKET_LABEL, MARKETS } from "../leads/labels";
 import { countryName, listViewOf, ROLE_LABEL, STAGE_LABEL, STAGE_TONE, TYPE_LABEL, type CustomerListView } from "./labels";
+import { customerListHref, customerListQuery, customerListQueryKey, type CustomerListState } from "./list-state";
 
 const VIEW_COPY: Record<CustomerListView, { title: string; lead: string; action: string; noun: string }> = {
   leads: {
@@ -58,10 +60,10 @@ const OTHER_STATUS_COPY: Partial<Record<PartyStatus, { title: string; lead: stri
   blocked: { title: "Blocked customers", lead: "Customers on hold. Do not quote or ship until the block is cleared." },
 };
 
-const href = (state: Partial<PartyListState>) => partyListHref(state) as Route;
+const href = (state: Partial<CustomerListState>) => customerListHref(state) as Route;
 
-function columns(showStage: boolean): Column<PartySummary>[] {
-  const cols: Column<PartySummary>[] = [
+function columns(showStage: boolean): Column<CustomerRow>[] {
+  const cols: Column<CustomerRow>[] = [
     {
       key: "name",
       header: "Name",
@@ -104,7 +106,21 @@ function columns(showStage: boolean): Column<PartySummary>[] {
   }
   cols.push(
     { key: "contact", header: "Main contact", cell: (party) => party.primary_contact ?? <span className="text-ink-3">Not added</span> },
-    { key: "country", header: "Country", hideOnMobile: true, cell: (party) => countryName(party.country_code) ?? "" },
+    {
+      key: "country",
+      header: "Country",
+      hideOnMobile: true,
+      cell: (party) => (
+        <span className="flex flex-wrap items-center gap-2">
+          <span>{countryName(party.country_code) ?? ""}</span>
+          {party.market ? (
+            <Badge outline size="sm">
+              {MARKET_LABEL[party.market]}
+            </Badge>
+          ) : null}
+        </span>
+      ),
+    },
     { key: "owner", header: "Looked after by", hideOnMobile: true, cell: (party) => party.owner.display_name ?? "" },
     { key: "updated", header: "Last change", mobileLabel: "Last change", cell: (party) => <DateText value={party.updated_at} style="relative" className="text-ink-3" /> },
   );
@@ -112,16 +128,16 @@ function columns(showStage: boolean): Column<PartySummary>[] {
 }
 
 /** Leads and customers: one list, three views bound to `?status=`. */
-export function CustomerList({ state }: { state: PartyListState }) {
+export function CustomerList({ state }: { state: CustomerListState }) {
   const router = useRouter();
   const { permissionKeys } = useSession();
-  const query = useQuery({ queryKey: partyListQueryKey(state), queryFn: ({ signal }) => fetchParties(partyListParams(state), signal) });
+  const query = useQuery({ queryKey: customerListQueryKey(state), queryFn: ({ signal }) => fetchCustomerRows(customerListQuery(state), signal) });
   const canCreate = permissionKeys.has("parties.party.create");
   const view = listViewOf(state.status);
   const other = state.status ? OTHER_STATUS_COPY[state.status] : undefined;
   const copy = { ...VIEW_COPY[view], ...other };
-  const go = (next: Partial<PartyListState>) => router.push(href({ ...state, offset: 0, ...next }));
-  const extraFilters = Boolean(state.role || state.customer_type || state.include_archived || other);
+  const go = (next: Partial<CustomerListState>) => router.push(href({ ...state, offset: 0, ...next }));
+  const extraFilters = Boolean(state.role || state.customer_type || state.include_archived || state.market || other);
   const filtered = extraFilters || state.q !== "";
   const newHref = (view === "leads" ? "/sales/parties/new?status=prospect" : "/sales/parties/new") as Route;
 
@@ -135,6 +151,7 @@ export function CustomerList({ state }: { state: PartyListState }) {
             status: state.status ?? "",
             country_code: state.country_code ?? "",
             customer_type: state.customer_type ?? "",
+            market: state.market ?? "",
             include_archived: state.include_archived,
           },
         }
@@ -149,6 +166,15 @@ export function CustomerList({ state }: { state: PartyListState }) {
       items: [
         { id: "role-any", label: "Any role", icon: tick(!state.role), href: href({ ...state, role: null, offset: 0 }) },
         ...PARTY_ROLES.map((role) => ({ id: `role-${role}`, label: ROLE_LABEL[role], icon: tick(state.role === role), href: href({ ...state, role, offset: 0 }) })),
+      ],
+    },
+    { id: "sep-market", separator: true },
+    {
+      id: "market",
+      section: "Market",
+      items: [
+        { id: "market-any", label: "Domestic and export", icon: tick(!state.market), href: href({ ...state, market: null, offset: 0 }) },
+        ...MARKETS.map((market) => ({ id: `market-${market}`, label: MARKET_LABEL[market], icon: tick(state.market === market), href: href({ ...state, market, offset: 0 }) })),
       ],
     },
     { id: "sep-type", separator: true },
@@ -242,6 +268,11 @@ export function CustomerList({ state }: { state: PartyListState }) {
             {state.role ? (
               <ChipLink href={href({ ...state, role: null, offset: 0 })} selected icon="x">
                 {ROLE_LABEL[state.role]}
+              </ChipLink>
+            ) : null}
+            {state.market ? (
+              <ChipLink href={href({ ...state, market: null, offset: 0 })} selected icon="x">
+                {MARKET_LABEL[state.market]}
               </ChipLink>
             ) : null}
             {state.customer_type ? (

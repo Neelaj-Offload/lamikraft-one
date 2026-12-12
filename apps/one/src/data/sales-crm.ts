@@ -30,6 +30,7 @@ import { SAMPLES_PATH, type Sample } from "@/features/samples/api";
 import { api, requestUntyped, unwrap } from "@/lib/api/client";
 import { conflictFromError, isProblemError } from "@/lib/api/errors";
 import { queryKeys } from "@/lib/api/query-keys";
+import type { components } from "@/lib/api/schema";
 
 // ---- one customer's history ---------------------------------------------------------------------
 
@@ -265,5 +266,18 @@ export function useRecordActivity(resourceType: string, resourceId: string) {
     queryFn: ({ pageParam, signal }) => fetchActivity({ resourceType, resourceId, before: pageParam }, signal),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.next_cursor,
+  });
+}
+
+// ---- the samples overview (December scope L1) -------------------------------------------------------------------
+export type SampleOverview = components["schemas"]["SampleOverview"];
+export type SampleOverviewRow = components["schemas"]["SampleOverviewRow"];
+
+/** Open orders, being made, made and sent, sample stock and the customers who received samples (`GET /sales/samples/overview`). */
+export function useSampleOverview(enabled = true) {
+  return useQuery({
+    queryKey: ["sales", "samples", "overview"] as const,
+    queryFn: ({ signal }) => requestUntyped<SampleOverview>(api, "get", "/api/v1/sales/samples/overview", { signal }),
+    enabled,
   });
 }

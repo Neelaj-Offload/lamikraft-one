@@ -13,9 +13,9 @@ import { CURRENCIES } from "@/lib/format/money";
 import { useSession } from "@/lib/session/context";
 import { Page, PageHeader } from "~/shell/page";
 import { NotPermitted } from "~/shell/states";
-import { useLeadSources, type Interest } from "~/data/leads";
+import { useLeadSources, type Interest, type Market } from "~/data/leads";
 import { Banner, Button, ButtonLink, CheckboxGroup, FormActions, FormSection, RadioCards, Select, Textarea, TextField, toast } from "~/ui";
-import { INTEREST_LABEL, INTERESTS } from "../leads/labels";
+import { INTEREST_LABEL, INTERESTS, MARKET_LABEL, MARKETS, marketForCountry } from "../leads/labels";
 import { countryName, ROLE_LABEL, STAGE_HINT, TYPE_LABEL } from "./labels";
 
 const FIELD_NAMES: Record<string, string> = {
@@ -49,6 +49,9 @@ const CLIENT_MESSAGES: Record<string, string> = {
 };
 
 const NO_TYPE = "none";
+/** The market follows the country unless the person picks one. */
+const FROM_COUNTRY = "auto";
+const NO_MARKET = "none";
 
 /** Add a lead or a customer. `stage` comes from `?status=` so "Add lead" opens on the right choice. */
 export function CustomerCreate({ stage }: { stage: "prospect" | "active" }) {
@@ -79,6 +82,7 @@ function CreateForm({ stage }: { stage: "prospect" | "active" }) {
   const [interests, setInterests] = useState<Interest[]>([]);
   const [requirement, setRequirement] = useState("");
   const [website, setWebsite] = useState("");
+  const [marketChoice, setMarketChoice] = useState<Market | typeof FROM_COUNTRY | typeof NO_MARKET>(FROM_COUNTRY);
   const noun = isLead ? "lead" : "customer";
   const backHref = (isLead ? "/sales/parties?status=prospect" : "/sales/parties?status=active") as Route;
 
@@ -128,8 +132,10 @@ function CreateForm({ stage }: { stage: "prospect" | "active" }) {
       return;
     }
     // lead fields (spec 2026-11-25-leads-module-design.md); the API ignores them for vendors
+    const market = marketChoice === FROM_COUNTRY ? marketForCountry(base.country_code) : marketChoice === NO_MARKET ? null : marketChoice;
     const body = {
       ...base,
+      market,
       ...(sells
         ? {
             lead_source: source === "none" ? null : source,
@@ -156,6 +162,7 @@ function CreateForm({ stage }: { stage: "prospect" | "active" }) {
   };
 
   const typedCountry = normaliseCountry(form.country_code);
+  const derivedMarket = marketForCountry(typedCountry);
   const resolvedCountry = /^[A-Z]{2}$/.test(typedCountry) ? countryName(typedCountry) : null;
   const typedAddressCountry = normaliseCountry(form.address.country_code);
   const resolvedAddressCountry = /^[A-Z]{2}$/.test(typedAddressCountry) ? countryName(typedAddressCountry) : null;
@@ -245,6 +252,19 @@ function CreateForm({ stage }: { stage: "prospect" | "active" }) {
             isRequired
             help="Quotations for them start in this currency."
             error={errorFor("default_currency")}
+          />
+          <Select
+            label="Market"
+            optional
+            options={[
+              { value: FROM_COUNTRY, label: derivedMarket ? `From the country (${MARKET_LABEL[derivedMarket]})` : "From the country" },
+              ...MARKETS.map((m) => ({ value: m, label: MARKET_LABEL[m] })),
+              { value: NO_MARKET, label: "Not set" },
+            ]}
+            value={marketChoice}
+            onChange={(value) => setMarketChoice(MARKETS.find((m) => m === value) ?? (value === NO_MARKET ? NO_MARKET : FROM_COUNTRY))}
+            help="Domestic for India, export for anywhere else. Filters the leads and customers lists."
+            error={serverErrors.market}
           />
           <Select
             label="Customer type"

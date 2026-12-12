@@ -3,9 +3,9 @@
  * params with it and the client list builds its links. Anything unknown falls back to the default.
  */
 
-import type { Interest, LeadQuery, LeadStage, Priority, Temperature } from "~/data/leads";
+import type { Interest, LeadQuery, LeadStage, Market, Priority, Temperature } from "~/data/leads";
 import { LEADS_PAGE_SIZE } from "~/data/leads";
-import { INTERESTS, LEAD_STAGES, PRIORITIES, TEMPERATURES } from "./labels";
+import { INTERESTS, LEAD_STAGES, MARKETS, PRIORITIES, TEMPERATURES } from "./labels";
 
 type Search = Record<string, string | string[] | undefined>;
 const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
@@ -21,6 +21,7 @@ export interface LeadListState {
   interest: Interest | null;
   priority: Priority | null;
   temperature: Temperature | null;
+  market: Market | null;
   follow_up: FollowUpFilter | null;
   mine: boolean;
   sort: LeadSort;
@@ -34,6 +35,7 @@ export const DEFAULT_LEAD_STATE: LeadListState = {
   interest: null,
   priority: null,
   temperature: null,
+  market: null,
   follow_up: null,
   mine: false,
   sort: "follow_up",
@@ -54,6 +56,7 @@ export function leadListStateFrom(search: Search): LeadListState {
     interest: pick(INTERESTS, first(search.interest)),
     priority: pick(PRIORITIES, first(search.priority)),
     temperature: pick(TEMPERATURES, first(search.temperature)),
+    market: pick(MARKETS, first(search.market)),
     follow_up: pick(["overdue", "today", "week"] as const, first(search.follow_up)),
     mine: first(search.mine) === "1" || first(search.mine) === "true",
     sort: pick(["name", "follow_up", "recent"] as const, first(search.sort)) ?? DEFAULT_LEAD_STATE.sort,
@@ -70,6 +73,7 @@ export function leadListHref(state: Partial<LeadListState>): string {
   if (state.interest) query.set("interest", state.interest);
   if (state.priority) query.set("priority", state.priority);
   if (state.temperature) query.set("temperature", state.temperature);
+  if (state.market) query.set("market", state.market);
   if (state.follow_up) query.set("follow_up", state.follow_up);
   if (state.mine) query.set("mine", "1");
   if (state.sort && state.sort !== DEFAULT_LEAD_STATE.sort) query.set("sort", state.sort);
@@ -90,6 +94,7 @@ export function leadQueryOf(state: LeadListState, userId: string | null): LeadQu
     interest: state.interest,
     priority: state.priority,
     temperature: state.temperature,
+    market: state.market,
     follow_up: state.follow_up,
     owner_user_id: state.mine ? userId : null,
     sort: state.sort,
@@ -99,6 +104,14 @@ export function leadQueryOf(state: LeadListState, userId: string | null): LeadQu
 
 export function hasLeadFilters(state: LeadListState): boolean {
   return Boolean(
-    state.q || state.stages.length || state.source || state.interest || state.priority || state.temperature || state.follow_up || state.mine,
+    state.q ||
+      state.stages.length ||
+      state.source ||
+      state.interest ||
+      state.priority ||
+      state.temperature ||
+      state.market ||
+      state.follow_up ||
+      state.mine,
   );
 }

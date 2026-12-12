@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_LEAD_STATE, hasLeadFilters, leadListHref, leadListStateFrom, leadQueryOf } from "./list-state";
-import { followUpState, isoToday } from "./labels";
+import { followUpState, isoToday, marketForCountry } from "./labels";
 
 describe("leadListStateFrom", () => {
   it("reads every filter from the URL", () => {
@@ -12,6 +12,7 @@ describe("leadListStateFrom", () => {
       interest: "table_top",
       priority: "A",
       temperature: "hot",
+      market: "export",
       follow_up: "overdue",
       mine: "1",
       sort: "recent",
@@ -24,6 +25,7 @@ describe("leadListStateFrom", () => {
       interest: "table_top",
       priority: "A",
       temperature: "hot",
+      market: "export",
       follow_up: "overdue",
       mine: true,
       sort: "recent",
@@ -32,12 +34,12 @@ describe("leadListStateFrom", () => {
   });
 
   it("drops unknown values instead of forwarding them", () => {
-    const state = leadListStateFrom({ stage: "new,bogus", source: "Not a code!", interest: "spoons", priority: "Z", sort: "x", offset: "-5" });
+    const state = leadListStateFrom({ stage: "new,bogus", source: "Not a code!", interest: "spoons", priority: "Z", market: "abroad", sort: "x", offset: "-5" });
     expect(state).toEqual({ ...DEFAULT_LEAD_STATE, stages: ["new"] });
   });
 
   it("round-trips through the href", () => {
-    const state = { ...DEFAULT_LEAD_STATE, stages: ["contacted" as const], source: "website", mine: true, offset: 50 };
+    const state = { ...DEFAULT_LEAD_STATE, stages: ["contacted" as const], source: "website", market: "domestic" as const, mine: true, offset: 50 };
     const url = new URL(leadListHref(state), "http://127.0.0.1");
     expect(url.pathname).toBe("/sales/parties");
     expect(url.searchParams.get("status")).toBe("prospect");
@@ -52,6 +54,21 @@ describe("leadQueryOf", () => {
     expect(leadQueryOf(DEFAULT_LEAD_STATE, "u-1").owner_user_id).toBeNull();
     expect(hasLeadFilters(DEFAULT_LEAD_STATE)).toBe(false);
     expect(hasLeadFilters({ ...DEFAULT_LEAD_STATE, follow_up: "today" })).toBe(true);
+  });
+
+  it("sends the market filter", () => {
+    expect(leadQueryOf({ ...DEFAULT_LEAD_STATE, market: "domestic" }, null).market).toBe("domestic");
+    expect(hasLeadFilters({ ...DEFAULT_LEAD_STATE, market: "export" })).toBe(true);
+  });
+});
+
+describe("marketForCountry", () => {
+  it("treats India as domestic and every other country as export", () => {
+    expect(marketForCountry("IN")).toBe("domestic");
+    expect(marketForCountry(" in ")).toBe("domestic");
+    expect(marketForCountry("DE")).toBe("export");
+    expect(marketForCountry("")).toBeNull();
+    expect(marketForCountry("India")).toBeNull();
   });
 });
 

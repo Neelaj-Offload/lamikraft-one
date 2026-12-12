@@ -1,12 +1,13 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState, type FormEvent } from "react";
 import { useResourceCommand } from "@/features/sales/resource-command";
 import { fieldErrorsFrom } from "@/features/parties/form-model";
 import { useZone } from "@/lib/session/context";
 import {
   changeLeadStage,
+  draftFollowUp,
   LEAD_INVALIDATE,
   leadKeys,
   logActivity,
@@ -15,9 +16,12 @@ import {
   useCustomerFacts,
   useLeadSources,
   type ActivityKind,
+  type DraftChannel,
+  type FollowUpDraft,
   type Interest,
   type LeadDetail,
   type LeadStage,
+  type Market,
   type Priority,
   type Temperature,
 } from "~/data/leads";
@@ -38,6 +42,7 @@ import {
   Money,
   RadioGroup,
   ReasonDialog,
+  SegmentedControl,
   Select,
   SkeletonText,
   Textarea,
@@ -56,6 +61,9 @@ import {
   LEAD_STAGE_HINT,
   LEAD_STAGE_LABEL,
   LEAD_STAGE_TONE,
+  MARKET_HINT,
+  MARKET_LABEL,
+  MARKETS,
   OPEN_LEAD_STAGES,
   PRIORITIES,
   PRIORITY_LABEL,
@@ -101,7 +109,17 @@ export function LeadStageBadge({ stage }: { stage: LeadStage }) {
 
 // ---- overview panel ------------------------------------------------------------------------------------------
 /** Where this lead stands in the pipeline and what the team knows about what they want. */
-export function LeadPipelinePanel({ lead, onLog, onEdit }: { lead: LeadDetail; onLog?: () => void; onEdit?: () => void }) {
+export function LeadPipelinePanel({
+  lead,
+  onLog,
+  onEdit,
+  onDraft,
+}: {
+  lead: LeadDetail;
+  onLog?: () => void;
+  onEdit?: () => void;
+  onDraft?: () => void;
+}) {
   const stage = lead.lead_stage;
   if (!stage) return null;
   const reached = OPEN_LEAD_STAGES.indexOf(stage);
@@ -116,6 +134,11 @@ export function LeadPipelinePanel({ lead, onLog, onEdit }: { lead: LeadDetail; o
           {onEdit ? (
             <Button variant="ghost" size="sm" iconLeft="edit" onPress={onEdit}>
               Edit lead details
+            </Button>
+          ) : null}
+          {onDraft ? (
+            <Button variant="secondary" size="sm" iconLeft="mail" onPress={onDraft}>
+              Draft follow-up
             </Button>
           ) : null}
           {onLog ? (
@@ -153,6 +176,7 @@ export function LeadPipelinePanel({ lead, onLog, onEdit }: { lead: LeadDetail; o
         items={[
           { label: "Next follow-up", value: <FollowUpValue due={lead.next_follow_up_on} /> },
           { label: "Source", value: lead.lead_source?.label ?? null },
+          { label: "Market", value: lead.market ? MARKET_LABEL[lead.market] : null },
           { label: "Interested in", value: lead.interests?.length ? lead.interests.map((i) => INTEREST_LABEL[i]).join(", ") : null },
           {
             label: "Priority and temperature",
@@ -196,14 +220,31 @@ const FOLLOW_UP_PRESETS = [
   { days: 14, label: "In 2 weeks" },
 ];
 
-export function LogActivityModal({ lead, isOpen, onOpenChange }: { lead: LeadDetail; isOpen: boolean; onOpenChange: (open: boolean) => void }) {
+/** Values a log entry can start from (a drafted follow-up the person has just sent). */
+export interface ActivityDraftInput {
+  kind: ActivityKind;
+  outcome: string;
+  notes: string;
+}
+
+export function LogActivityModal({
+  lead,
+  isOpen,
+  onOpenChange,
+  initial,
+}: {
+  lead: LeadDetail;
+  isOpen: boolean;
+  onOpenChange: (open: boolean) => void;
+  initial?: ActivityDraftInput | null;
+}) {
   const formId = useId();
   const zone = useZone();
   const today = isoToday(zone.timeZone);
   const commands = useResourceCommand(`lead-activity:${lead.id}`, LEAD_INVALIDATE);
-  const [kind, setKind] = useState<ActivityKind>("call");
-  const [outcome, setOutcome] = useState("");
-  const [notes, setNotes] = useState("");
+  const [kind, setKind] = useState<ActivityKind>(initial?.kind ?? "call");
+  const [outcome, setOutcome] = useState(initial?.outcome ?? "");
+  const [notes, setNotes] = useState(initial?.notes ?? "");
   const [followUp, setFollowUp] = useState<string | null>(addDays(today, 3));
   const [submitted, setSubmitted] = useState(false);
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
@@ -376,6 +417,7 @@ export function StageDialogs({ lead, open, onClose }: { lead: LeadDetail; open: 
 
 // ---- lead details ----------------------------------------------------------------------------------------------
 const NO_SOURCE = "none";
+const NO_MARKET = "none";
 
 export function LeadDetailsDrawer({ lead, isOpen, onOpenChange }: { lead: LeadDetail; isOpen: boolean; onOpenChange: (open: boolean) => void }) {
   const formId = useId();
@@ -389,6 +431,7 @@ export function LeadDetailsDrawer({ lead, isOpen, onOpenChange }: { lead: LeadDe
   const [website, setWebsite] = useState(lead.website ?? "");
   const [requirement, setRequirement] = useState(lead.requirement ?? "");
   const [firstContact, setFirstContact] = useState<string | null>(lead.first_contact_on ?? null);
+  const [market, setMarket] = useState<Market | typeof NO_MARKET>(lead.market ?? NO_MARKET);
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
 
   const options = (sources.data ?? []).filter((s) => s.is_active || s.code === lead.lead_source?.code);
@@ -404,6 +447,7 @@ export function LeadDetailsDrawer({ lead, isOpen, onOpenChange }: { lead: LeadDe
       temperature,
       website: website.trim() || null,
       requirement: requirement.trim() || null,
+      market: market === NO_MARKET ? null : market,
       ...(firstContact ? { first_contact_on: firstContact } : {}),
     };
     setServerErrors({});
@@ -452,6 +496,14 @@ export function LeadDetailsDrawer({ lead, isOpen, onOpenChange }: { lead: LeadDe
           value={interests}
           onChange={(value) => setInterests(INTERESTS.filter((i) => value.includes(i)))}
         />
+        <Select
+          label="Market"
+          options={[{ value: NO_MARKET, label: "Not set" }, ...MARKETS.map((m) => ({ value: m, label: `${MARKET_LABEL[m]} (${MARKET_HINT[m].toLowerCase()})` }))]}
+          value={market}
+          onChange={(value) => setMarket(MARKETS.find((m) => m === value) ?? NO_MARKET)}
+          help="Filters the leads and customers lists."
+          error={serverErrors.market}
+        />
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
           <Select label="Priority" options={PRIORITIES.map((p) => ({ value: p, label: PRIORITY_LABEL[p] }))} value={priority} onChange={(value) => setPriority(PRIORITIES.find((p) => p === value) ?? priority)} />
           <Select
@@ -466,6 +518,137 @@ export function LeadDetailsDrawer({ lead, isOpen, onOpenChange }: { lead: LeadDe
         <DatePicker label="First contact" optional value={firstContact} onChange={setFirstContact} help="When the relationship started." />
       </form>
     </Drawer>
+  );
+}
+
+// ---- follow-up draft -------------------------------------------------------------------------------------------
+const CHANNEL_LABEL: Record<DraftChannel, string> = { email: "Email", whatsapp: "WhatsApp", call: "Call" };
+const CHANNELS: readonly DraftChannel[] = ["email", "whatsapp", "call"];
+const SUGGESTED = "suggested";
+
+/** The text to copy: the subject line first for an email, the message alone otherwise. */
+export function draftText(draft: Pick<FollowUpDraft, "channel">, subject: string, body: string): string {
+  return draft.channel === "email" && subject.trim() ? `${subject.trim()}\n\n${body}` : body;
+}
+
+export function DraftFollowUpModal({
+  lead,
+  isOpen,
+  onOpenChange,
+  onLog,
+}: {
+  lead: LeadDetail;
+  isOpen: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** Opens the activity log prefilled with the draft (only when the person may log activities). */
+  onLog?: (initial: ActivityDraftInput) => void;
+}) {
+  const [channel, setChannel] = useState<DraftChannel | typeof SUGGESTED>(SUGGESTED);
+  const query = useQuery({
+    queryKey: ["parties", "follow-up-draft", { party_id: lead.id, channel, version: lead.version }] as const,
+    queryFn: () => draftFollowUp(lead.id, { channel: channel === SUGGESTED ? null : channel }),
+    enabled: isOpen,
+    retry: false,
+    staleTime: Number.POSITIVE_INFINITY,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  });
+  const draft = query.data ?? null;
+  const close = () => onOpenChange(false);
+
+  return (
+    <Modal
+      isOpen={isOpen}
+      onOpenChange={onOpenChange}
+      size="lg"
+      title="Draft a follow-up"
+      description={`For ${lead.display_name}. Nothing is sent from here: copy it, send it yourself, then log it.`}
+      actions={
+        <Button variant="ghost" onPress={close}>
+          Close
+        </Button>
+      }
+    >
+      <div className="flex flex-col gap-5">
+        <SegmentedControl
+          label="Channel"
+          size="sm"
+          value={channel}
+          onChange={(value) => setChannel(CHANNELS.find((c) => c === value) ?? SUGGESTED)}
+          options={[{ value: SUGGESTED, label: "Suggested" }, ...CHANNELS.map((c) => ({ value: c, label: CHANNEL_LABEL[c] }))]}
+        />
+        {query.isPending ? (
+          <div role="status" aria-label="Drafting the follow-up" className="flex flex-col gap-3">
+            <SkeletonText lines={6} />
+          </div>
+        ) : query.isError ? (
+          <ErrorBlock error={query.error} what="The draft" onRetry={() => void query.refetch()} />
+        ) : draft ? (
+          <DraftPanel key={`${draft.channel}|${draft.subject}|${draft.body}`} draft={draft} onClose={close} onLog={onLog} />
+        ) : null}
+      </div>
+    </Modal>
+  );
+}
+
+const BASED_ON_LABEL: Record<string, string> = {
+  stage: "stage",
+  requirement: "what they asked for",
+  interests: "interests",
+  last_activity: "the last activity",
+  next_follow_up: "the follow-up date",
+  contact: "the main contact",
+};
+
+/** One draft: who wrote it, its words (editable before copying), and what to do with it. Re-keyed per draft. */
+function DraftPanel({ draft, onClose, onLog }: { draft: FollowUpDraft; onClose: () => void; onLog?: (initial: ActivityDraftInput) => void }) {
+  const [subject, setSubject] = useState(draft.subject);
+  const [body, setBody] = useState(draft.body);
+  const note = draft.is_demo
+    ? "A fixed template built from this lead's record."
+    : draft.provider === "template"
+      ? "The AI could not answer, so the standard wording is shown."
+      : "Written by Claude from this lead's record. Check it before you send it.";
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(draftText(draft, subject, body));
+      toast.success("Draft copied", { description: "Paste it into your email or WhatsApp, then log it here." });
+    } catch {
+      toast.error("Could not copy", { description: "Select the text and copy it yourself." });
+    }
+  };
+  const log = () => {
+    onClose();
+    onLog?.({ kind: draft.channel, outcome: (subject.trim() || "Sent a follow-up").slice(0, 200), notes: body.slice(0, 4000) });
+  };
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <Badge tone={draft.is_demo ? "neutral" : draft.provider === "template" ? "amber" : "cobalt"} size="sm" outline={draft.is_demo}>
+          {draft.label}
+        </Badge>
+        <span className="t-caption text-ink-3">
+          {CHANNEL_LABEL[draft.channel]} · {note}
+        </span>
+      </div>
+      {draft.channel === "email" ? <TextField label="Subject" value={subject} onChange={setSubject} maxLength={200} /> : null}
+      <Textarea label={draft.channel === "call" ? "Points to cover" : "Message"} value={body} onChange={setBody} maxLength={4000} rows={10} />
+      {(draft.based_on ?? []).length > 0 ? (
+        <p className="t-caption text-ink-3">Built from {(draft.based_on ?? []).map((b) => BASED_ON_LABEL[b] ?? b.replace(/_/g, " ")).join(", ")}.</p>
+      ) : null}
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button variant="secondary" iconLeft="copy" onPress={() => void copy()} isDisabled={!body.trim()}>
+          Copy
+        </Button>
+        {onLog ? (
+          <Button iconLeft="save" onPress={log} isDisabled={!body.trim()}>
+            Log as sent
+          </Button>
+        ) : null}
+      </div>
+    </div>
   );
 }
 

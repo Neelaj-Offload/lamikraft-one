@@ -41,7 +41,6 @@ import {
   EVIDENCE_LABEL,
   FEEDBACK_LABEL,
   FEEDBACK_TONE,
-  journeyIndex,
   SAMPLE_ACTION_DONE,
   SAMPLE_ACTION_ICON,
   SAMPLE_ACTION_LABEL,
@@ -50,6 +49,7 @@ import {
   SAMPLE_STATUS_LABEL,
   SAMPLE_STATUS_TONE,
   SAMPLE_STEP_ICON,
+  type SampleStep,
   type SampleView,
 } from "./labels";
 import { SampleLineageView } from "./lineage";
@@ -91,11 +91,24 @@ export function SampleRecord({ sampleId, view }: { sampleId: string; view: Sampl
 }
 
 /** How far a cancelled sample got before it stopped, from the dates it carries. */
-function reachedBeforeCancel(sample: Sample): number {
-  if (sample.feedback_at) return 3;
-  if (sample.delivered_at) return 2;
-  if (sample.dispatched_at) return 1;
+function reachedBeforeCancel(sample: Sample, journey: readonly SampleStep[]): number {
+  if (sample.feedback_at) return journey.indexOf("feedback_received");
+  if (sample.delivered_at) return journey.indexOf("delivered");
+  if (sample.dispatched_at) return journey.indexOf("dispatched");
+  if (makingStartedAt(sample)) return journey.indexOf("in_making");
   return 0;
+}
+
+/** The steps this sample shows: "Being made" only while it can still happen or when it did. */
+function journeyOf(sample: Sample): readonly SampleStep[] {
+  const made = makingStartedAt(sample) !== null || sample.status === "in_making" || sample.status === "requested";
+  return SAMPLE_JOURNEY.filter((step) => step !== "in_making" || made);
+}
+
+/** When making started (December scope L1); the old app's sample type does not carry the field yet. */
+function makingStartedAt(sample: Sample): string | null {
+  const value = (sample as Sample & { making_started_at?: string | null }).making_started_at;
+  return typeof value === "string" && value ? value : null;
 }
 
 function Loaded({ sample, view }: { sample: Sample; view: SampleView }) {
@@ -111,7 +124,8 @@ function Loaded({ sample, view }: { sample: Sample; view: SampleView }) {
 
   const cancelled = sample.status === "cancelled";
   const closed = sample.status === "closed";
-  const index = cancelled ? reachedBeforeCancel(sample) + 1 : journeyIndex(sample.status);
+  const journey = journeyOf(sample);
+  const index = cancelled ? reachedBeforeCancel(sample, journey) + 1 : journey.findIndex((step) => step === sample.status);
   const standing = SAMPLE_STANDING[sample.status] ?? { now: humanise(sample.status), next: "" };
   const forward = sample.allowed_transitions.filter((transition) => transition.action !== "cancel");
   const primary = forward[0] ?? null;
@@ -135,6 +149,10 @@ function Loaded({ sample, view }: { sample: Sample; view: SampleView }) {
     switch (step) {
       case "requested":
         return <DateText value={sample.requested_on} style="business" />;
+      case "in_making": {
+        const started = makingStartedAt(sample);
+        return started ? <DateText value={started} /> : undefined;
+      }
       case "dispatched":
         return sample.dispatched_at ? (
           <>
@@ -220,7 +238,7 @@ function Loaded({ sample, view }: { sample: Sample; view: SampleView }) {
               current={index}
               complete={closed}
               halted={cancelled}
-              steps={SAMPLE_JOURNEY.map((step) => ({ id: step, label: SAMPLE_STATUS_LABEL[step] ?? step, icon: SAMPLE_STEP_ICON[step], caption: stepCaption(step) }))}
+              steps={journey.map((step) => ({ id: step, label: SAMPLE_STATUS_LABEL[step] ?? step, icon: SAMPLE_STEP_ICON[step], caption: stepCaption(step) }))}
             />
             {standing.next ? (
               <div className="hairline-top flex flex-col gap-1 pt-5">
@@ -320,6 +338,7 @@ function Loaded({ sample, view }: { sample: Sample; view: SampleView }) {
 }
 
 const ACTION_COPY: Record<string, { title: string; description: string }> = {
+  start_making: { title: "Start making this sample", description: "It is not in stock, so it is being made for the customer. Record the dispatch when it is ready." },
   dispatch: { title: "Record the dispatch", description: "The sample has left stock and is on its way to the customer." },
   deliver: { title: "Record the delivery", description: "The sample has reached the customer. Say how you know." },
   record_feedback: { title: "Record their feedback", description: "What the customer thought of the sample, in their words where you can." },

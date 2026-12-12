@@ -5,23 +5,38 @@ import type { Route } from "next";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { fetchSamples, SAMPLES_PAGE_SIZE, type Sample } from "@/features/samples/api";
-import { sampleListHref, type SampleListState } from "@/features/samples/list-state";
 import { isProblemError } from "@/lib/api/errors";
 import { queryKeys } from "@/lib/api/query-keys";
 import { useSession } from "@/lib/session/context";
 import { useSampleStatusCounts } from "~/data/sales-crm";
 import { Page, PageHeader } from "~/shell/page";
 import { ErrorBlock, NotPermitted } from "~/shell/states";
-import { Badge, Button, ButtonLink, ChipLink, DataTable, DateText, EmptyState, GlassPanel, PageSummary, Pagination, Qty, SearchField, TableFooter, type Column } from "~/ui";
+import { Badge, Button, ButtonLink, ChipLink, DataTable, DateText, EmptyState, GlassPanel, PageSummary, Pagination, Qty, SearchField, TableFooter, Tabs, type Column } from "~/ui";
 import { humanise, stagger } from "../customers/labels";
 import { SampleCreateDialog } from "./create-dialog";
 import { SAMPLE_JOURNEY, SAMPLE_STATUS_LABEL, SAMPLE_STATUS_TONE, SAMPLE_STEP_ICON, type SampleStep } from "./labels";
+import { samplesHref, type SamplesState } from "./list-state";
 import { PipelineStrip } from "./pipeline";
 
-const href = (state: Partial<SampleListState>) => sampleListHref(state) as Route;
+const href = (state: Partial<SamplesState>) => samplesHref({ ...state, view: "list" }) as Route;
+
+/** The two views of the samples screen: every sample by stage, or the desk overview. */
+export function SamplesTabs({ view }: { view: SamplesState["view"] }) {
+  return (
+    <Tabs
+      label="Samples views"
+      selectedKey={view}
+      tabs={[
+        { id: "list", label: "Samples", href: "/sales/samples" as Route },
+        { id: "overview", label: "Overview", href: "/sales/samples?view=overview" as Route },
+      ]}
+    />
+  );
+}
 
 const STAGE_HINT: Record<SampleStep, string> = {
   requested: "Waiting to leave stock",
+  in_making: "Being made for them",
   dispatched: "On the way",
   delivered: "Awaiting their feedback",
   feedback_received: "Answered, not closed",
@@ -66,7 +81,7 @@ const COLUMNS: Column<Sample>[] = [
 ];
 
 /** Customer samples: the journey across the top as a filter, the samples at that stage below. */
-export function SampleList({ state }: { state: SampleListState }) {
+export function SampleList({ state }: { state: SamplesState }) {
   const router = useRouter();
   const { permissionKeys } = useSession();
   const canRead = permissionKeys.has("sales.sample.read");
@@ -75,7 +90,7 @@ export function SampleList({ state }: { state: SampleListState }) {
   const query = useQuery({ queryKey: queryKeys.sales.samples(params), queryFn: ({ signal }) => fetchSamples(params, signal), enabled: canRead });
   const counts = useSampleStatusCounts(canRead);
   const [creating, setCreating] = useState({ open: false, round: 0 });
-  const go = (next: Partial<SampleListState>) => router.push(href({ ...state, offset: 0, ...next }));
+  const go = (next: Partial<SamplesState>) => router.push(href({ ...state, offset: 0, ...next }));
   const forbidden = !canRead || (query.isError && isProblemError(query.error) && query.error.status === 403);
 
   const header = (
@@ -97,6 +112,7 @@ export function SampleList({ state }: { state: SampleListState }) {
     return (
       <Page>
         {header}
+        <SamplesTabs view="list" />
         <GlassPanel>
           <NotPermitted what="Samples" icon="packageOpen" />
         </GlassPanel>
@@ -114,6 +130,7 @@ export function SampleList({ state }: { state: SampleListState }) {
   return (
     <Page>
       {header}
+      <SamplesTabs view="list" />
 
       <PipelineStrip
         label="Sample journey"

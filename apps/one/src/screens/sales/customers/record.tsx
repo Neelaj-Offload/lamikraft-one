@@ -16,16 +16,18 @@ import { useCustomerOrders, useCustomerQuoteCounts, useCustomerQuotes, useCustom
 import { Page, PageHeader, RecordHeader, type Crumb } from "~/shell/page";
 import { ErrorBlock } from "~/shell/states";
 import { Badge, Button, ButtonLink, ConfirmDialog, FactStrip, IconButton, Menu, Skeleton, SkeletonText, Tabs, toast, type MenuItem, type TabItem } from "~/ui";
-import { PRIORITY_LABEL, TEMPERATURE_LABEL } from "../leads/labels";
+import { MARKET_LABEL, PRIORITY_LABEL, TEMPERATURE_LABEL } from "../leads/labels";
 import {
   ActivityLogView,
   CustomerFactsPanel,
+  DraftFollowUpModal,
   FollowUpValue,
   LeadDetailsDrawer,
   LeadPipelinePanel,
   LeadStageBadge,
   LogActivityModal,
   StageDialogs,
+  type ActivityDraftInput,
   type StageDialog,
 } from "../leads/record-lead";
 import { SampleCreateDialog } from "../samples/create-dialog";
@@ -96,9 +98,12 @@ function Loaded({ party, view }: { party: PartyDetail; view: CustomerView }) {
   const isLead = lead !== null && party.status === "prospect";
   const canLog = lead?.capabilities.log_activity?.allowed === true;
   const canStage = lead?.capabilities.change_stage?.allowed === true;
+  const canDraft = lead?.capabilities.draft_follow_up?.allowed === true;
   const canEditLead = lead !== null && canUpdate && !party.archived_at;
   const [logging, setLogging] = useState({ open: false, round: 0 });
   const [leadEditing, setLeadEditing] = useState({ open: false, round: 0 });
+  const [drafting, setDrafting] = useState({ open: false, round: 0 });
+  const [logFromDraft, setLogFromDraft] = useState<ActivityDraftInput | null>(null);
   const [stageDialog, setStageDialog] = useState<StageDialog>(null);
 
   useScreenContribution({ focus: { type: "parties.party", id: party.id, version: party.version } });
@@ -130,6 +135,8 @@ function Loaded({ party, view }: { party: PartyDetail; view: CustomerView }) {
   ];
 
   const open = (set: typeof setEditing) => () => set((state) => ({ open: true, round: state.round + 1 }));
+  const market = leadQuery.data?.market ?? null;
+  const countryWithMarket = [countryName(party.country_code), market ? MARKET_LABEL[market] : null].filter(Boolean).join(" · ") || null;
   const close = (set: typeof setEditing) => (isOpen: boolean) => set((state) => ({ ...state, open: isOpen }));
 
   const createQuote = canCreateQuote ? (
@@ -154,6 +161,7 @@ function Loaded({ party, view }: { party: PartyDetail; view: CustomerView }) {
   const menu: MenuItem[] = [
     ...stageMenu,
     ...(canLog && !isLead ? [{ id: "log", label: "Log activity", icon: "phone" as const, onAction: open(setLogging) }] : []),
+    ...(canDraft ? [{ id: "draft", label: "Draft follow-up", icon: "mail" as const, onAction: open(setDrafting) }] : []),
     ...(canEditLead ? [{ id: "lead-details", label: "Lead details", icon: "tag" as const, onAction: open(setLeadEditing) }] : []),
     ...(canUpdate ? [{ id: "contact", label: "Add contact", icon: "userPlus" as const, onAction: open(setAddingContact) }] : []),
     ...(canCreateSample ? [{ id: "sample", label: "Add sample", icon: "packageOpen" as const, onAction: open(setAddingSample) }] : []),
@@ -207,7 +215,7 @@ function Loaded({ party, view }: { party: PartyDetail; view: CustomerView }) {
         facts={
           <FactStrip
             items={isLead && lead ? [
-              { label: "Country", value: countryName(party.country_code), icon: "globe" },
+              { label: "Country", value: countryWithMarket, icon: "globe" },
               { label: "Source", value: lead.lead_source?.label ?? null, icon: "flag" },
               { label: "Next follow-up", value: <FollowUpValue due={lead.next_follow_up_on} />, icon: "calendar" },
               {
@@ -217,7 +225,7 @@ function Loaded({ party, view }: { party: PartyDetail; view: CustomerView }) {
               },
               { label: "Looked after by", value: party.owner.display_name, icon: "user" },
             ] : [
-              { label: "Country", value: countryName(party.country_code), icon: "globe" },
+              { label: "Country", value: countryWithMarket, icon: "globe" },
               { label: "Quoted in", value: party.default_currency, icon: "banknote" },
               { label: "Type", value: party.customer_type ? (TYPE_LABEL[party.customer_type] ?? party.customer_type) : null, icon: "tag" },
               { label: "Looked after by", value: party.owner.display_name, icon: "user" },
@@ -251,7 +259,12 @@ function Loaded({ party, view }: { party: PartyDetail; view: CustomerView }) {
       </RecordHeader>
 
       {current === "overview" && isLead && lead ? (
-        <LeadPipelinePanel lead={lead} onLog={canLog ? open(setLogging) : undefined} onEdit={canEditLead ? open(setLeadEditing) : undefined} />
+        <LeadPipelinePanel
+          lead={lead}
+          onLog={canLog ? open(setLogging) : undefined}
+          onEdit={canEditLead ? open(setLeadEditing) : undefined}
+          onDraft={canDraft ? open(setDrafting) : undefined}
+        />
       ) : null}
       {current === "overview" && isCustomer && !isLead && party.status === "active" ? <CustomerFactsPanel partyId={party.id} /> : null}
       {current === "log" ? <ActivityLogView partyId={party.id} onLog={canLog ? open(setLogging) : undefined} /> : null}
@@ -308,7 +321,34 @@ function Loaded({ party, view }: { party: PartyDetail; view: CustomerView }) {
           customer={{ id: party.id, name: party.display_name }}
         />
       ) : null}
-      {lead && canLog ? <LogActivityModal key={`log-${logging.round}`} lead={lead} isOpen={logging.open} onOpenChange={close(setLogging)} /> : null}
+      {lead && canLog ? (
+        <LogActivityModal
+          key={`log-${logging.round}`}
+          lead={lead}
+          initial={logFromDraft}
+          isOpen={logging.open}
+          onOpenChange={(isOpen) => {
+            close(setLogging)(isOpen);
+            if (!isOpen) setLogFromDraft(null);
+          }}
+        />
+      ) : null}
+      {lead && canDraft ? (
+        <DraftFollowUpModal
+          key={`draft-${drafting.round}`}
+          lead={lead}
+          isOpen={drafting.open}
+          onOpenChange={close(setDrafting)}
+          onLog={
+            canLog
+              ? (initial) => {
+                  setLogFromDraft(initial);
+                  open(setLogging)();
+                }
+              : undefined
+          }
+        />
+      ) : null}
       {lead && canEditLead ? <LeadDetailsDrawer key={`lead-${leadEditing.round}-${lead.version}`} lead={lead} isOpen={leadEditing.open} onOpenChange={close(setLeadEditing)} /> : null}
       {lead && canStage ? <StageDialogs key={`stage-${stageDialog ?? "none"}-${lead.version}`} lead={lead} open={stageDialog} onClose={() => setStageDialog(null)} /> : null}
       <ConfirmDialog
