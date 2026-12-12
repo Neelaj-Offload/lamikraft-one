@@ -145,8 +145,29 @@ def upgrade() -> None:
 def downgrade() -> None:
     for table in ("marketplaces_settlement_line", "marketplaces_settlement"):
         op.drop_table(table)
-    op.execute("DELETE FROM inventory_location WHERE stock_category = 'online' "
-               "AND NOT EXISTS (SELECT 1 FROM inventory_stock_balance b WHERE b.location_id = inventory_location.id)")
+    # RLS is forced, so the ONLINE locations are removed company by company, as the upgrade added them. A location
+    # that still holds stock (or is referenced by the ledger) stops the downgrade instead of being dropped silently.
+    op.execute(
+        """
+        DO $$
+        DECLARE c record; left_over integer := 0;
+        BEGIN
+            FOR c IN SELECT id FROM company LOOP
+                PERFORM set_config('app.company_id', c.id::text, true);
+                DELETE FROM inventory_location l
+                 WHERE l.company_id = c.id AND l.stock_category = 'online'
+                   AND NOT EXISTS (SELECT 1 FROM inventory_stock_balance b WHERE b.location_id = l.id);
+                left_over := left_over + (SELECT count(*) FROM inventory_location l
+                                           WHERE l.company_id = c.id AND l.stock_category = 'online');
+            END LOOP;
+            PERFORM set_config('app.company_id', '', true);
+            IF left_over > 0 THEN
+                RAISE EXCEPTION 'Cannot downgrade 0034: % online stock location(s) still hold stock; move it first',
+                    left_over;
+            END IF;
+        END $$;
+        """
+    )
     op.drop_constraint(op.f("ck_inventory_location_stock_category_values"), "inventory_location", type_="check")
     op.create_check_constraint(
         "stock_category_values", "inventory_location",
