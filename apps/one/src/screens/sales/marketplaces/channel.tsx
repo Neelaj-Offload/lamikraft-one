@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { Route } from "next";
 import { useId, useState, type FormEvent } from "react";
 import { useProductSearch } from "@/features/sales/pickers";
+import { useWarehouses } from "~/data/stock";
 import { ProblemError } from "@/lib/api/errors";
 import { useSession } from "@/lib/session/context";
 import {
@@ -111,6 +112,7 @@ function Loaded({ channel }: { channel: ChannelDetail }) {
   const canSync = channel.capabilities.sync?.allowed === true;
   const canSimulate = channel.capabilities.simulate?.allowed === true;
   const [editing, setEditing] = useState<Listing | null>(null);
+  const [moving, setMoving] = useState(0);
   const blocked = blockedListings(channel.listings);
 
   const sync = useMutation({
@@ -314,6 +316,9 @@ function Loaded({ channel }: { channel: ChannelDetail }) {
               Switch to Live
             </Button>
           ) : null}
+          <Button variant="ghost" size="sm" iconLeft="warehouse" onPress={() => setMoving((n) => n + 1)}>
+            Change the shipping warehouse
+          </Button>
           <Button variant="ghost" size="sm" loading={toggle.isPending} onPress={() => toggle.mutate({ is_active: !channel.is_active })}>
             {channel.is_active ? "Turn this channel off" : "Turn this channel on"}
           </Button>
@@ -387,6 +392,7 @@ function Loaded({ channel }: { channel: ChannelDetail }) {
       {editingRules > 0 ? <RulesDialog key={editingRules} channel={channel} onClose={() => setEditingRules(0)} /> : null}
       {mapping > 0 ? <MapProductDialog key={mapping} channel={channel} onClose={() => setMapping(0)} /> : null}
       {simulating > 0 ? <SimulateDialog key={simulating} channel={channel} onClose={() => setSimulating(0)} /> : null}
+      {moving > 0 ? <WarehouseDialog key={moving} channel={channel} onClose={() => setMoving(0)} /> : null}
       {editing ? <EditListingDialog key={editing.id} channel={channel} listing={editing} onClose={() => setEditing(null)} /> : null}
     </Page>
   );
@@ -651,6 +657,50 @@ function EditListingDialog({ channel, listing, onClose }: { channel: ChannelDeta
           </>
         )}
       </form>
+    </Modal>
+  );
+}
+
+/** The warehouse the channel ships from: its free stock is what is sent, and its orders take stock out there. */
+function WarehouseDialog({ channel, onClose }: { channel: ChannelDetail; onClose: () => void }) {
+  const refresh = useRefresh();
+  const warehouses = useWarehouses();
+  const [warehouseId, setWarehouseId] = useState<string | null>(channel.warehouse_id);
+  const save = useMutation({
+    mutationFn: () => updateChannel(channel.id, { expected_version: channel.version, warehouse_id: warehouseId! }),
+    onSuccess: async () => {
+      await refresh();
+      toast.success("Shipping warehouse changed", { description: "Free stock is counted from it from the next sync." });
+      onClose();
+    },
+    onError: (e) => toast.error("Not changed", { description: problem(e) }),
+  });
+  const options = (warehouses.data ?? []).filter((w) => w.is_active).map((w) => ({ value: w.id, label: w.name, description: w.code }));
+  return (
+    <Modal
+      isOpen
+      onOpenChange={(open) => (open ? undefined : onClose())}
+      size="sm"
+      title={`${channel.name} ships from`}
+      description="Orders take their stock out of this warehouse, and its free stock is what the platform is sent."
+      actions={
+        <>
+          <Button variant="ghost" onPress={onClose}>
+            Cancel
+          </Button>
+          <Button isDisabled={!warehouseId || warehouseId === channel.warehouse_id} loading={save.isPending} onPress={() => save.mutate()}>
+            Save
+          </Button>
+        </>
+      }
+    >
+      {warehouses.isError ? (
+        <ErrorBlock error={warehouses.error} what="Warehouses" onRetry={() => void warehouses.refetch()} />
+      ) : warehouses.isPending ? (
+        <Skeleton width="60%" height={24} />
+      ) : (
+        <Select label="Warehouse" options={options} value={warehouseId} onChange={setWarehouseId} />
+      )}
     </Modal>
   );
 }
