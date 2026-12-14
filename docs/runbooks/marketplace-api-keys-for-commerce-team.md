@@ -48,7 +48,8 @@ needed.
 ## Flipkart (Seller API)
 
 1. **API access.** In Seller Hub, open the developer section (*Manage Profile → Developer Access*, or the "Seller API"
-   page in Seller Hub help) and create a **self-access application** for your own seller account.
+   page in Seller Hub help) and create a **self-access application** for your own seller account, with the
+   `Seller_Api` scope (order management and listing management).
 2. Flipkart shows the **Application ID** and **Application Secret**. Copy both.
 3. **Fulfilment location ID.** Seller Hub lists your pickup / fulfilment location with an ID that starts with
    `LOC`. The ERP pushes stock to this location.
@@ -66,6 +67,8 @@ so every listing can be matched to its Lamikraft product. Flipkart needs the FSN
 
 ## Pepperfry and the website
 
+- **Flipkart settlement reports** stay a monthly upload: Flipkart's reports API is a paid service offered only to
+  partner software companies.
 - **Pepperfry** has no public seller API. Ask Pepperfry seller support whether backend or API access is possible.
 - Until then, the monthly Pepperfry settlement report is uploaded in Sales › Marketplaces › Pepperfry › Settlements,
   using the template offered there.
@@ -81,4 +84,9 @@ so every listing can be matched to its Lamikraft product. Flipkart needs the FSN
    below 5 units.
 5. Amazon settlement reports can then be fetched with one button; Flipkart's are uploaded monthly from Seller Hub.
 
-Before going live, the company needs the warehouse the online cartons ship from, with its stock entered.
+Before going live, the company needs the warehouse the online cartons ship from, with its stock entered. Switching
+a channel to Live starts importing orders from that moment; older orders are not pulled in, so stock is not taken
+out twice for sales already handled by hand.
+
+The operator's steps (variables, mapping, the Live switch, rolling back to Demo) are in
+`docs/runbooks/marketplace-live.md`.
