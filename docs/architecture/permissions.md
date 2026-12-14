@@ -312,7 +312,7 @@ only their PermissionDefs.
 | `orders.sales_order.update` | R | | | 4 | sal O, mgt C, ops B |
 | `orders.sales_order.transition` | R | | | 4 | sal O, mgt C, ops B |
 | `inventory.stock.read` | R | | | 4 | ops B, mgt C, sal C, fin C, prd B, pro C, whs B |
-| `inventory.warehouse.manage` | C | | | 4 | — |
+| `inventory.warehouse.manage` | C | | | 4 | mgt, ops (owner 2026-12-14: management and operations add and edit warehouses from the Warehouses screen) |
 | `inventory.lot.manage` | R | | | 4 | ops B, prd B |
 | `inventory.stock.post` | R | | | 4 | ops B, prd B |
 | `inventory.stock.reserve` | R | | | 4 | sal O, ops B, prd B |
