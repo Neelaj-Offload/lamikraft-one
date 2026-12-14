@@ -746,3 +746,17 @@ Every platform call is tested against mocked HTTP only; no real platform has bee
 | `npm run check -- --keep-going` | 9/10 PASS (the Hypothesis DLL block as before) |
 | Unit + contract + all marketplaces integration, without the Hypothesis modules | 735 passed, 0 failed |
 | Deploy `dpl_CFTd3gKiGTwwoyp5gV3D5nzphJfd` (no migration), `GET /api/v1/health/ready` | `ok` |
+
+**Follow-up (2026-12-14): warehouses** — Implemented (verified). The hosted Lamikraft company got its first warehouse,
+**Kolkata** (`KOL`, domestic, IN), created through the inventory service as the CLI system actor; it provisions STOCK,
+SAMPLE, EXHIB, ONLINE, QC and REJ, and the four marketplace channels appear (Demo, shipping from Kolkata) on the first
+visit to Sales › Marketplaces. Raw boards come from Crown in Ahmedabad, a supplier, so Ahmedabad is not a warehouse.
+New screen Operations › Warehouses (`/operations/inventory/warehouses`): list, add, edit, deactivate;
+`inventory.warehouse.manage` granted to management and operations (it had no role). Still to set on the hosted company:
+Settings › Company › Stock policy › default warehouse `KOL` (needed once a second warehouse exists).
+
+| Check | Result |
+|---|---|
+| `npm run check -- --keep-going` | 9/10 PASS (Hypothesis DLL block as before) |
+| Unit + contract without the Hypothesis modules | 714 passed, 0 failed |
+| apps/one vitest (incl. 16 warehouse-form, 2 nav tests) | 105 passed |
