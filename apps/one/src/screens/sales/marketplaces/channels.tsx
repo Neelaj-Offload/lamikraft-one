@@ -1,10 +1,13 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import type { Route } from "next";
-import { useChannels, type Channel } from "~/data/marketplaces";
+import { useEffect } from "react";
+import { marketplaceKeys, useChannels, useMarketplaceSetup, type Channel } from "~/data/marketplaces";
 import { Page, PageHeader } from "~/shell/page";
 import { ErrorBlock } from "~/shell/states";
-import { Badge, DateText, GlassPanel, Skeleton, TextLink } from "~/ui";
+import { Badge, DateText, EmptyState, GlassPanel, Skeleton, TextLink } from "~/ui";
+import { liveReadiness, NO_WAREHOUSE_TEXT } from "./readiness";
 
 export const CHANNEL_HINT: Record<string, string> = {
   amazon: "Amazon Seller Central (Selling Partner API)",
@@ -26,6 +29,49 @@ export function ModeBadge({ channel }: { channel: Pick<Channel, "mode" | "is_act
   );
 }
 
+/** Whether the server holds the platform's live credentials (a yes/no from the API, never the values). */
+export function LiveReadiness({ channel }: { channel: Pick<Channel, "kind" | "live_available"> }) {
+  const readiness = liveReadiness(channel);
+  if (!readiness) return null;
+  return readiness.ready ? (
+    <Badge tone="leaf" icon="key" size="sm">
+      {readiness.label}
+    </Badge>
+  ) : (
+    <Badge icon="clock" size="sm">
+      {readiness.label}
+    </Badge>
+  );
+}
+
+/** No channel exists: say why (the company has no active warehouse yet) instead of an empty grid. */
+function NoChannels() {
+  const setup = useMarketplaceSetup(true);
+  const queryClient = useQueryClient();
+  const created = (setup.data?.channel_count ?? 0) > 0;
+  useEffect(() => {
+    // a warehouse was added since the list loaded: the channels now exist, so show them
+    if (created) void queryClient.invalidateQueries({ queryKey: marketplaceKeys.channels() });
+  }, [created, queryClient]);
+  if (setup.isPending) {
+    return (
+      <GlassPanel padding="lg">
+        <Skeleton width="50%" height={24} />
+      </GlassPanel>
+    );
+  }
+  if (setup.isError) return <ErrorBlock error={setup.error} what="Marketplaces" onRetry={() => void setup.refetch()} />;
+  return (
+    <GlassPanel padding="lg" className="rise">
+      {setup.data.has_active_warehouse ? (
+        <EmptyState icon="globe" title="Setting up the channels" text="Amazon, Flipkart, Pepperfry and Website are being added in Demo mode." />
+      ) : (
+        <EmptyState icon="warehouse" title="No warehouse to ship from yet" text={NO_WAREHOUSE_TEXT} />
+      )}
+    </GlassPanel>
+  );
+}
+
 /** Where online sales come from: each platform's orders take stock out, and stock is pushed back to it. */
 export function MarketplaceChannels() {
   const query = useChannels();
@@ -38,6 +84,8 @@ export function MarketplaceChannels() {
       />
       {query.isError ? (
         <ErrorBlock error={query.error} what="Marketplaces" onRetry={() => void query.refetch()} />
+      ) : query.data?.length === 0 ? (
+        <NoChannels />
       ) : (
         <div className="grid min-w-0 grid-cols-1 gap-5 md:grid-cols-2">
           {(query.data ?? [null, null, null, null]).map((channel, index) =>
@@ -50,7 +98,10 @@ export function MarketplaceChannels() {
                     </TextLink>
                     <p className="t-caption text-ink-3">{CHANNEL_HINT[channel.kind]}</p>
                   </div>
-                  <ModeBadge channel={channel} />
+                  <span className="flex flex-col items-end gap-1">
+                    <ModeBadge channel={channel} />
+                    <LiveReadiness channel={channel} />
+                  </span>
                 </div>
                 <p className="t-body-sm text-ink-2">
                   {channel.listing_count} {channel.listing_count === 1 ? "product mapped" : "products mapped"} · ships from {channel.warehouse_code}

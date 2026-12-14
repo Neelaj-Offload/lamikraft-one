@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { Route } from "next";
 import { useId, useState, type FormEvent } from "react";
 import { useProductSearch } from "@/features/sales/pickers";
+import { useWarehouses } from "~/data/stock";
 import { ProblemError } from "@/lib/api/errors";
 import { useSession } from "@/lib/session/context";
 import {
@@ -42,7 +43,8 @@ import {
   toast,
   type Column,
 } from "~/ui";
-import { CHANNEL_HINT, ModeBadge } from "./channels";
+import { CHANNEL_HINT, LiveReadiness, ModeBadge } from "./channels";
+import { blockedListings, demoBannerText, EXTERNAL_ID_LABEL, LIVE_KINDS } from "./readiness";
 import { filterListings, STOCK_FILTER_LABEL, STOCK_FILTERS, STOCK_STATE_LABEL, stockStateCounts, type StockFilter, type StockState } from "./listing-filter";
 import { SETTLEMENT_READ, SettlementsPanel } from "./settlements";
 
@@ -109,6 +111,9 @@ function Loaded({ channel }: { channel: ChannelDetail }) {
   const canManage = channel.capabilities.manage?.allowed === true;
   const canSync = channel.capabilities.sync?.allowed === true;
   const canSimulate = channel.capabilities.simulate?.allowed === true;
+  const [editing, setEditing] = useState<Listing | null>(null);
+  const [moving, setMoving] = useState(0);
+  const blocked = blockedListings(channel.listings);
 
   const sync = useMutation({
     mutationFn: () => syncChannel(channel.id),
@@ -143,7 +148,15 @@ function Loaded({ channel }: { channel: ChannelDetail }) {
           <span className="t-label lk-mono text-ink">{l.channel_sku}</span>
           <span className="t-caption text-ink-3">
             {l.product_key} · {l.product_name}
+            {l.external_id && EXTERNAL_ID_LABEL[channel.kind] ? ` · ${EXTERNAL_ID_LABEL[channel.kind]} ${l.external_id}` : ""}
           </span>
+          {l.push_blocker && l.push_stock ? (
+            <span>
+              <Badge tone="amber" icon="alert" size="sm">
+                {l.push_blocker}
+              </Badge>
+            </span>
+          ) : null}
         </span>
       ),
     },
@@ -183,6 +196,20 @@ function Loaded({ channel }: { channel: ChannelDetail }) {
         <Switch label={`Send stock for ${l.channel_sku}`} isSelected={l.push_stock} isDisabled={!canManage || push.isPending} onChange={() => push.mutate(l)} />
       ),
     },
+    ...(canManage && LIVE_KINDS.has(channel.kind)
+      ? [
+          {
+            key: "edit",
+            header: channel.kind === "flipkart" ? "FSN" : "Amazon details",
+            hideOnMobile: true,
+            cell: (l: Listing) => (
+              <Button variant="ghost" size="sm" iconLeft="sliders" onPress={() => setEditing(l)}>
+                {`Edit ${l.channel_sku}`}
+              </Button>
+            ),
+          } satisfies Column<Listing>,
+        ]
+      : []),
   ];
 
   const orderColumns: Column<MarketplaceOrder>[] = [
@@ -226,7 +253,12 @@ function Loaded({ channel }: { channel: ChannelDetail }) {
         breadcrumb={[...crumbs, { label: channel.name }]}
         code={channel.code}
         title={channel.name}
-        status={<ModeBadge channel={channel} />}
+        status={
+          <span className="flex flex-wrap items-center gap-2">
+            <ModeBadge channel={channel} />
+            <LiveReadiness channel={channel} />
+          </span>
+        }
         lead={CHANNEL_HINT[channel.kind]}
         facts={
           <FactStrip
@@ -263,20 +295,30 @@ function Loaded({ channel }: { channel: ChannelDetail }) {
       {channel.mode === "demo" ? (
         <Banner tone="gold" title="Demo mode.">
           Nothing is sent to {channel.name}. Simulated orders take real stock out of {channel.warehouse_code} so you can try the flow.
-          {channel.live_available
-            ? " Credentials are configured: you can switch this channel to Live."
-            : channel.kind === "amazon"
-              ? " Live needs the Amazon Selling Partner credentials on the server, after Amazon approves the developer profile."
-              : " Live for this platform comes after Amazon."}
+          {demoBannerText(channel)}
+        </Banner>
+      ) : null}
+      {channel.mode === "live" && blocked.length > 0 ? (
+        <Banner tone="amber" title={`${blocked.length} ${blocked.length === 1 ? "product is" : "products are"} not sent to ${channel.name}.`}>
+          {blocked[0]!.push_blocker}
+          {blocked.length > 1 ? ` (and on ${blocked.length - 1} more)` : ""}. Until then the platform keeps its last quantity for{" "}
+          {blocked.map((l) => l.channel_sku).join(", ")}.
         </Banner>
       ) : null}
       {canManage ? (
         <div className="flex flex-wrap gap-3">
-          {channel.live_available ? (
-            <Button variant="secondary" size="sm" loading={toggle.isPending} onPress={() => toggle.mutate({ mode: channel.mode === "live" ? "demo" : "live" })}>
-              {channel.mode === "live" ? "Switch to Demo" : "Switch to Live"}
+          {channel.mode === "live" ? (
+            <Button variant="secondary" size="sm" loading={toggle.isPending} onPress={() => toggle.mutate({ mode: "demo" })}>
+              Switch to Demo
+            </Button>
+          ) : channel.live_available ? (
+            <Button variant="secondary" size="sm" loading={toggle.isPending} onPress={() => toggle.mutate({ mode: "live" })}>
+              Switch to Live
             </Button>
           ) : null}
+          <Button variant="ghost" size="sm" iconLeft="warehouse" onPress={() => setMoving((n) => n + 1)}>
+            Change the shipping warehouse
+          </Button>
           <Button variant="ghost" size="sm" loading={toggle.isPending} onPress={() => toggle.mutate({ is_active: !channel.is_active })}>
             {channel.is_active ? "Turn this channel off" : "Turn this channel on"}
           </Button>
@@ -350,6 +392,8 @@ function Loaded({ channel }: { channel: ChannelDetail }) {
       {editingRules > 0 ? <RulesDialog key={editingRules} channel={channel} onClose={() => setEditingRules(0)} /> : null}
       {mapping > 0 ? <MapProductDialog key={mapping} channel={channel} onClose={() => setMapping(0)} /> : null}
       {simulating > 0 ? <SimulateDialog key={simulating} channel={channel} onClose={() => setSimulating(0)} /> : null}
+      {moving > 0 ? <WarehouseDialog key={moving} channel={channel} onClose={() => setMoving(0)} /> : null}
+      {editing ? <EditListingDialog key={editing.id} channel={channel} listing={editing} onClose={() => setEditing(null)} /> : null}
     </Page>
   );
 }
@@ -435,6 +479,7 @@ function MapProductDialog({ channel, onClose }: { channel: ChannelDetail; onClos
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!productId || !sku.trim()) return setError("Pick the product and enter its SKU on this platform.");
+    if (channel.kind === "flipkart" && channel.mode === "live" && !externalId.trim()) return setError("Enter the FSN: Flipkart stock is sent by FSN.");
     save.mutate();
   };
   return (
@@ -478,7 +523,19 @@ function MapProductDialog({ channel, onClose }: { channel: ChannelDetail; onClos
         />
         <TextField label="SKU on the platform" isRequired value={sku} onChange={setSku} maxLength={80} />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <TextField label={channel.kind === "amazon" ? "ASIN" : "Listing id"} optional value={externalId} onChange={setExternalId} maxLength={80} />
+          {channel.kind === "flipkart" ? (
+            <TextField
+              label="FSN"
+              isRequired={channel.mode === "live"}
+              optional={channel.mode !== "live"}
+              value={externalId}
+              onChange={setExternalId}
+              maxLength={80}
+              help="Flipkart's product id for this listing. Needed to send stock in Live."
+            />
+          ) : (
+            <TextField label={channel.kind === "amazon" ? "ASIN" : "Listing id"} optional value={externalId} onChange={setExternalId} maxLength={80} />
+          )}
           {channel.kind === "amazon" ? (
             <TextField label="Amazon product type" optional value={productType} onChange={setProductType} maxLength={80} help="Needed to send stock, for example CUTTING_BOARD." />
           ) : null}
@@ -527,6 +584,122 @@ function SimulateDialog({ channel, onClose }: { channel: ChannelDetail; onClose:
           <Select label="SKU" options={channel.listings.map((l) => ({ value: l.channel_sku, label: l.channel_sku, description: l.product_name }))} value={sku} onChange={setSku} />
           <TextField label="Quantity" inputMode="numeric" value={quantity} onChange={setQuantity} maxLength={4} />
         </div>
+      )}
+    </Modal>
+  );
+}
+
+/** Amazon: ASIN and product type; Flipkart: the FSN stock is sent by. */
+function EditListingDialog({ channel, listing, onClose }: { channel: ChannelDetail; listing: Listing; onClose: () => void }) {
+  const formId = useId();
+  const refresh = useRefresh();
+  const [externalId, setExternalId] = useState(listing.external_id ?? "");
+  const [productType, setProductType] = useState(listing.product_type ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const flipkart = channel.kind === "flipkart";
+  const save = useMutation({
+    mutationFn: () =>
+      updateListing(listing.id, {
+        expected_version: listing.version,
+        external_id: externalId.trim() || null,
+        ...(flipkart ? {} : { product_type: productType.trim() || null }),
+      }),
+    onSuccess: async () => {
+      await refresh();
+      toast.success(`${listing.channel_sku} saved`, { description: "Stock is sent with the next sync." });
+      onClose();
+    },
+    onError: (e) => setError(problem(e)),
+  });
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (flipkart && !externalId.trim()) return setError("Enter the FSN: Flipkart stock is sent by FSN.");
+    setError(null);
+    save.mutate();
+  };
+  return (
+    <Modal
+      isOpen
+      onOpenChange={(open) => (open ? undefined : onClose())}
+      size="sm"
+      title={`${listing.channel_sku} on ${channel.name}`}
+      description={flipkart ? "The FSN is on the listing in Flipkart Seller Hub." : "As Seller Central shows them for this SKU."}
+      actions={
+        <>
+          <Button variant="ghost" onPress={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" form={formId} loading={save.isPending}>
+            Save
+          </Button>
+        </>
+      }
+    >
+      <form id={formId} onSubmit={submit} noValidate className="flex flex-col gap-4">
+        {error ? (
+          <Banner tone="ember" title="Not saved.">
+            {error}
+          </Banner>
+        ) : null}
+        {flipkart ? (
+          <TextField label="FSN" isRequired value={externalId} onChange={setExternalId} maxLength={80} help="Needed to send stock to Flipkart." />
+        ) : (
+          <>
+            <TextField label="ASIN" optional value={externalId} onChange={setExternalId} maxLength={80} />
+            <TextField
+              label="Amazon product type"
+              optional
+              value={productType}
+              onChange={setProductType}
+              maxLength={80}
+              help="Needed to send stock, for example CUTTING_BOARD."
+            />
+          </>
+        )}
+      </form>
+    </Modal>
+  );
+}
+
+/** The warehouse the channel ships from: its free stock is what is sent, and its orders take stock out there. */
+function WarehouseDialog({ channel, onClose }: { channel: ChannelDetail; onClose: () => void }) {
+  const refresh = useRefresh();
+  const warehouses = useWarehouses();
+  const [warehouseId, setWarehouseId] = useState<string | null>(channel.warehouse_id);
+  const save = useMutation({
+    mutationFn: () => updateChannel(channel.id, { expected_version: channel.version, warehouse_id: warehouseId! }),
+    onSuccess: async () => {
+      await refresh();
+      toast.success("Shipping warehouse changed", { description: "Free stock is counted from it from the next sync." });
+      onClose();
+    },
+    onError: (e) => toast.error("Not changed", { description: problem(e) }),
+  });
+  const options = (warehouses.data ?? []).filter((w) => w.is_active).map((w) => ({ value: w.id, label: w.name, description: w.code }));
+  return (
+    <Modal
+      isOpen
+      onOpenChange={(open) => (open ? undefined : onClose())}
+      size="sm"
+      title={`${channel.name} ships from`}
+      description="Orders take their stock out of this warehouse, and its free stock is what the platform is sent."
+      actions={
+        <>
+          <Button variant="ghost" onPress={onClose}>
+            Cancel
+          </Button>
+          <Button isDisabled={!warehouseId || warehouseId === channel.warehouse_id} loading={save.isPending} onPress={() => save.mutate()}>
+            Save
+          </Button>
+        </>
+      }
+    >
+      {warehouses.isError ? (
+        <ErrorBlock error={warehouses.error} what="Warehouses" onRetry={() => void warehouses.refetch()} />
+      ) : warehouses.isPending ? (
+        <Skeleton width="60%" height={24} />
+      ) : (
+        <Select label="Warehouse" options={options} value={warehouseId} onChange={setWarehouseId} />
       )}
     </Modal>
   );

@@ -5293,6 +5293,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/marketplaces/channels/{channel_id}/settlements/fetch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fetch Settlements
+         * @description Live Amazon only: list the settlement reports Amazon generated (last 90 days), download the new ones and import
+         *     each once (a report already imported, by report or by identical file, is skipped). 409 ``demo_mode`` in Demo,
+         *     409 ``settlement_pull_unsupported`` for other platforms, 503 ``marketplace_unavailable`` when Amazon fails.
+         */
+        post: operations["marketplaces_fetch_settlements"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/marketplaces/channels/{channel_id}/simulate-order": {
         parameters: {
             query?: never;
@@ -5402,6 +5424,27 @@ export interface paths {
          * @description Per product (and design no): units, gross sales, each deduction heading, other amounts and net payout.
          */
         get: operations["marketplaces_settlement_by_product"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/marketplaces/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Marketplace Setup
+         * @description Whether the channels exist yet (they need an active warehouse to ship from) and which platforms have their
+         *     live credentials set on the server (true/false only, never the values).
+         */
+        get: operations["marketplaces_marketplace_setup"];
         put?: never;
         post?: never;
         delete?: never;
@@ -15622,6 +15665,29 @@ export interface components {
          * @enum {string}
          */
         FeedbackOutcome: "positive" | "negative" | "changes_requested" | "no_response";
+        /**
+         * FetchedReport
+         * @description One Amazon settlement report looked at by a fetch.
+         */
+        FetchedReport: {
+            /** Net */
+            net?: string | null;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "imported" | "skipped" | "failed";
+            /** Period From */
+            period_from?: string | null;
+            /** Period To */
+            period_to?: string | null;
+            /** Reason */
+            reason?: string | null;
+            /** Report Id */
+            report_id: string;
+            /** Settlement Id */
+            settlement_id?: string | null;
+        };
         /** FieldChange */
         FieldChange: {
             /** After */
@@ -18083,6 +18149,8 @@ export interface components {
             product_name: string;
             /** Product Type */
             product_type: string | null;
+            /** Push Blocker */
+            push_blocker?: string | null;
             /** Push Stock */
             push_stock: boolean;
             /** Stock State */
@@ -18460,6 +18528,20 @@ export interface components {
          * @enum {string}
          */
         Market: "domestic" | "export";
+        /**
+         * MarketplaceSetup
+         * @description What the Marketplaces screen needs before any channel exists.
+         */
+        MarketplaceSetup: {
+            /** Channel Count */
+            channel_count: number;
+            /** Has Active Warehouse */
+            has_active_warehouse: boolean;
+            /** Live Configured */
+            live_configured: {
+                [key: string]: boolean;
+            };
+        };
         /** MasterCommand */
         MasterCommand: {
             /** Expected Version */
@@ -27494,6 +27576,24 @@ export interface components {
             /** Uploaded By Name */
             uploaded_by_name: string | null;
         };
+        /** SettlementFetchResult */
+        SettlementFetchResult: {
+            /**
+             * Channel Id
+             * Format: uuid
+             */
+            channel_id: string;
+            /** Failed */
+            failed: number;
+            /** Imported */
+            imported: number;
+            /** More Available */
+            more_available: boolean;
+            /** Reports */
+            reports: components["schemas"]["FetchedReport"][];
+            /** Skipped */
+            skipped: number;
+        };
         /** SettlementImport */
         SettlementImport: {
             /**
@@ -28600,6 +28700,8 @@ export interface components {
             orders_posted: number;
             /** Push Errors */
             push_errors: string[];
+            /** Push Skipped */
+            push_skipped?: string[];
         };
         /** TargetOut */
         TargetOut: {
@@ -41449,6 +41551,37 @@ export interface operations {
             };
         };
     };
+    marketplaces_fetch_settlements: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettlementFetchResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     marketplaces_simulate_order: {
         parameters: {
             query?: never;
@@ -41628,6 +41761,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    marketplaces_marketplace_setup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketplaceSetup"];
                 };
             };
         };

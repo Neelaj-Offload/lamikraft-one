@@ -6,6 +6,7 @@ Spec: docs/superpowers/specs/2026-11-25-marketplace-sync-design.md
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
 from decimal import Decimal
 from types import SimpleNamespace
 
@@ -93,13 +94,16 @@ def test_sync_pushes_free_stock_and_permissions(inv_world: InvWorld) -> None:
 
 # ---- Amazon Selling Partner API against a mocked transport ---------------------------------------------------------
 @pytest.fixture
-def amazon_env(monkeypatch: pytest.MonkeyPatch) -> list[httpx.Request]:
+def amazon_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[httpx.Request]]:
     fake = SimpleNamespace(
         amazon_lwa_client_id="client", amazon_lwa_client_secret=SecretStr("secret"), amazon_refresh_token=SecretStr("refresh"),
         amazon_seller_id="SELLER1", amazon_endpoint="https://sp.example.test", amazon_marketplace_id="A21TJRUUN4KGV",
+        flipkart_app_id="", flipkart_app_secret=SecretStr(""), flipkart_location_id="", flipkart_endpoint="",
     )
     monkeypatch.setattr(adapters, "get_settings", lambda: fake)
-    return []
+    adapters.clear_token_cache()
+    yield []
+    adapters.clear_token_cache()
 
 
 def _transport(calls: list[httpx.Request]) -> httpx.Client:
@@ -108,13 +112,14 @@ def _transport(calls: list[httpx.Request]) -> httpx.Client:
         url = str(request.url)
         if url.startswith(adapters.LWA_TOKEN_URL):
             return httpx.Response(200, json={"access_token": "tok"})
-        if "/orderItems" in url:
-            return httpx.Response(200, json={"payload": {"OrderItems": [{"SellerSKU": "LK-OAK-450", "QuantityOrdered": 2, "Title": "Oak tray"}]}})
-        if "/orders/v0/orders" in url:
-            return httpx.Response(200, json={"payload": {"Orders": [
-                {"AmazonOrderId": "403-1111111-1111111", "PurchaseDate": "2026-10-12T03:00:00Z", "OrderStatus": "Unshipped"},
-                {"AmazonOrderId": "403-2222222-2222222", "PurchaseDate": "2026-10-12T03:05:00Z", "OrderStatus": "Pending"},
-            ]}})
+        if "/orders/2026-01-01/orders" in url:  # Orders v2026-01-01 searchOrders (items included)
+            items = [{"product": {"sellerSku": "LK-OAK-450"}, "quantityOrdered": 2}]
+            return httpx.Response(200, json={"orders": [
+                {"orderId": "403-1111111-1111111", "createdTime": "2026-10-12T03:00:00Z",
+                 "fulfillment": {"fulfillmentStatus": "UNSHIPPED"}, "orderItems": items},
+                {"orderId": "403-2222222-2222222", "createdTime": "2026-10-12T03:05:00Z",
+                 "fulfillment": {"fulfillmentStatus": "PENDING"}, "orderItems": items},
+            ]})
         if "/listings/2021-08-01/items/" in url:
             return httpx.Response(200, json={"status": "ACCEPTED"})
         return httpx.Response(404, json={"errors": [{"message": "unexpected"}]})

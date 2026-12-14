@@ -104,6 +104,12 @@ class Settings(BaseSettings):
     #: India is served by the EU endpoint; the Amazon.in marketplace id
     amazon_endpoint: str = "https://sellingpartnerapi-eu.amazon.com"
     amazon_marketplace_id: str = "A21TJRUUN4KGV"
+    #: Flipkart Marketplace Seller API (app id/secret from Seller Hub API access; the dispatch location id for stock)
+    flipkart_app_id: str = ""
+    flipkart_app_secret: SecretStr = SecretStr("")
+    flipkart_location_id: str = ""
+    #: production; the sandbox is https://sandbox-api.flipkart.net
+    flipkart_endpoint: str = "https://api.flipkart.net"
 
     # --- behaviour ---------------------------------------------------------------------------
     default_time_zone: str = "Asia/Kolkata"
