@@ -101,6 +101,7 @@ Shared variables for both services (Railway "shared variables"):
 | `LK_S3_ENDPOINT_URL`, `LK_S3_BUCKET`, `LK_S3_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | from the bucket |
 | `LK_AI_MODE`, `LK_WHATSAPP_MODE`, `LK_EMAIL_MODE` | `demo` until the owner places live keys |
 | `LK_AMAZON_LWA_CLIENT_ID`, `LK_AMAZON_LWA_CLIENT_SECRET`, `LK_AMAZON_REFRESH_TOKEN`, `LK_AMAZON_SELLER_ID` | only after Amazon approves the developer profile; then switch the Amazon channel to Live in Sales › Marketplaces |
+| `LK_FLIPKART_APP_ID`, `LK_FLIPKART_APP_SECRET`, `LK_FLIPKART_LOCATION_ID` (optional `LK_FLIPKART_ENDPOINT`) | when the commerce team hands over the Flipkart Seller API access; see `marketplace-live.md` for both platforms |
 
 ## 3. One-time database setup (Railway shell on the api service)
 
