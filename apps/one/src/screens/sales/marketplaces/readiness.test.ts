@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blockedListings, demoBannerText, EXTERNAL_ID_LABEL, liveReadiness, NO_WAREHOUSE_TEXT } from "./readiness";
+import { blockedListings, demoBannerText, EXTERNAL_ID_LABEL, liveReadiness, noWarehouseText } from "./readiness";
 
 describe("marketplace live readiness", () => {
   it("shows credentials only for platforms with a live adapter", () => {
@@ -28,7 +28,11 @@ describe("marketplace live readiness", () => {
   });
 
   it("says where the missing warehouse comes from", () => {
-    expect(NO_WAREHOUSE_TEXT).toMatch(/^Add the warehouse your online orders ship from; Amazon, Flipkart, Pepperfry and Website then appear here in Demo mode/);
-    expect(NO_WAREHOUSE_TEXT).toContain("administrator");
+    for (const canManage of [true, false]) {
+      expect(noWarehouseText(canManage)).toMatch(/^Add the warehouse your online orders ship from; Amazon, Flipkart, Pepperfry and Website then appear here in Demo mode/);
+    }
+    expect(noWarehouseText(true)).toContain("Warehouses screen");
+    expect(noWarehouseText(false)).toContain("ask them to add it");
+    expect(noWarehouseText(false)).not.toContain("administrator");
   });
 });

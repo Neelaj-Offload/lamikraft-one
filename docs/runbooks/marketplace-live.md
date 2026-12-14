@@ -12,8 +12,8 @@ Sales › Marketplaces in `apps/one`. Specs: `docs/superpowers/specs/2026-11-25-
 
 The four channels (Amazon India, Flipkart, Pepperfry, Website) are created in Demo the first time someone opens
 Sales › Marketplaces, but **only when the company has an active warehouse**. Until then the screen says "No warehouse
-to ship from yet". There is no warehouse screen in the app yet, so an administrator (permission
-`inventory.warehouse.manage`) adds one through `POST /api/v1/inventory/warehouses`.
+to ship from yet". Someone in management or operations (permission `inventory.warehouse.manage`, granted to both
+since 2026-12-14) adds one under Operations › Warehouses; the empty Marketplaces screen links there for them.
 
 Each channel ships from one warehouse. Its **free quantity** (ONLINE stock plus inventory available to sell in that
 warehouse) is what the platform is sent. Each imported order takes its stock out of that warehouse, ONLINE first.

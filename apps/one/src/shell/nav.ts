@@ -94,6 +94,8 @@ export const NAV_AREAS: readonly NavArea[] = [
       { label: "Stock", icon: "warehouse", href: "/operations/inventory" },
       // December 2026 scope (L3): boards, work in progress and finished goods, and where each is held.
       { label: "Stock by stage", icon: "layers", href: "/operations/inventory/stages" as Route },
+      // Owner request 2026-12-14: where stock is kept, and adding a warehouse.
+      { label: "Warehouses", icon: "building", href: "/operations/inventory/warehouses" as Route },
       { label: "Purchasing", icon: "clipboard", href: "/operations/purchasing/orders", also: ["/operations/purchasing"] },
       { label: "Payables", icon: "wallet", href: "/operations/purchasing/payables" as Route },
       { label: "Challans", icon: "fileCheck", href: "/operations/challans" },

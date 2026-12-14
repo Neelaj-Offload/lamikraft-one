@@ -2,7 +2,7 @@
 
 /**
  * Data hooks for the Stock screens (stock on hand, movements, stock takes, pick lists, stock
- * documents and reservations).
+ * documents, reservations and warehouses).
  *
  * The API calls, types, list state and the command hook come from the old app's non-visual modules
  * (`@/features/inventory/api`, `list-state`, `use-command`). The old screens ran their queries
@@ -25,7 +25,9 @@ import {
   type DocumentKind,
 } from "@/features/inventory/api";
 import type { StockState } from "@/features/inventory/list-state";
+import { api, idempotencyHeaders, unwrap, type ApiClient } from "@/lib/api/client";
 import { queryKeys } from "@/lib/api/query-keys";
+import type { components } from "@/lib/api/schema";
 import { canAccessRoute, matchRoute } from "~/lib/routes";
 import { useSession } from "@/lib/session/context";
 
@@ -43,6 +45,21 @@ export function useCanOpen(): (path: string) => boolean {
 
 export function useWarehouses() {
   return useQuery({ queryKey: queryKeys.inventory.warehouses(), queryFn: ({ signal }) => fetchWarehouses(signal) });
+}
+
+/** Adding and editing warehouses (POST and PATCH /api/v1/inventory/warehouses); the list itself needs stock read access. */
+export const WAREHOUSE_MANAGE = "inventory.warehouse.manage";
+
+type S = components["schemas"];
+
+/** A warehouse with its STOCK, SAMPLE, EXHIB, ONLINE, QC and REJ locations, created in one step. */
+export function createWarehouse(body: S["WarehouseCreate"], idempotencyKey: string, client: ApiClient = api) {
+  return unwrap(client.POST("/api/v1/inventory/warehouses", { body, headers: idempotencyHeaders(idempotencyKey) }));
+}
+
+/** Rename, re-address, set market and country, or switch a warehouse on or off. */
+export function updateWarehouse(warehouseId: string, body: S["WarehouseUpdate"], client: ApiClient = api) {
+  return unwrap(client.PATCH("/api/v1/inventory/warehouses/{warehouse_id}", { params: { path: { warehouse_id: warehouseId } }, body }));
 }
 
 export function useStock(state: StockState) {

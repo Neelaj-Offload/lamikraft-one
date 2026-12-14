@@ -15,7 +15,7 @@ import { locationType } from "./labels";
  * The three ledgers of stock sit side by side: what is on hand, what moved, and the counts that
  * check both. Only "Stock" is in the left menu, so this row is how the other two are reached.
  */
-export function StockViews({ current }: { current: "stock" | "categories" | "stages" | "factory-orders" | "movements" | "stock-takes" }) {
+export function StockViews({ current }: { current: "stock" | "categories" | "stages" | "factory-orders" | "movements" | "stock-takes" | "warehouses" }) {
   return (
     <SegmentedLinks
       label="Stock views"
@@ -29,6 +29,7 @@ export function StockViews({ current }: { current: "stock" | "categories" | "sta
         { value: "factory-orders", label: "Factory orders", href: "/operations/inventory/factory-orders" as Route },
         { value: "movements", label: "Movements", href: "/operations/inventory/movements" },
         { value: "stock-takes", label: "Stock takes", href: "/operations/inventory/stock-takes" },
+        { value: "warehouses", label: "Warehouses", href: "/operations/inventory/warehouses" as Route },
       ]}
     />
   );

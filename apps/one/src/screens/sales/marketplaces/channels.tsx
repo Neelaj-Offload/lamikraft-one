@@ -3,11 +3,13 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { Route } from "next";
 import { useEffect } from "react";
+import { useSession } from "@/lib/session/context";
 import { marketplaceKeys, useChannels, useMarketplaceSetup, type Channel } from "~/data/marketplaces";
+import { WAREHOUSE_MANAGE } from "~/data/stock";
 import { Page, PageHeader } from "~/shell/page";
 import { ErrorBlock } from "~/shell/states";
-import { Badge, DateText, EmptyState, GlassPanel, Skeleton, TextLink } from "~/ui";
-import { liveReadiness, NO_WAREHOUSE_TEXT } from "./readiness";
+import { Badge, ButtonLink, DateText, EmptyState, GlassPanel, Skeleton, TextLink } from "~/ui";
+import { liveReadiness, noWarehouseText } from "./readiness";
 
 export const CHANNEL_HINT: Record<string, string> = {
   amazon: "Amazon Seller Central (Selling Partner API)",
@@ -48,6 +50,7 @@ export function LiveReadiness({ channel }: { channel: Pick<Channel, "kind" | "li
 function NoChannels() {
   const setup = useMarketplaceSetup(true);
   const queryClient = useQueryClient();
+  const canAddWarehouse = useSession().permissionKeys.has(WAREHOUSE_MANAGE);
   const created = (setup.data?.channel_count ?? 0) > 0;
   useEffect(() => {
     // a warehouse was added since the list loaded: the channels now exist, so show them
@@ -66,7 +69,18 @@ function NoChannels() {
       {setup.data.has_active_warehouse ? (
         <EmptyState icon="globe" title="Setting up the channels" text="Amazon, Flipkart, Pepperfry and Website are being added in Demo mode." />
       ) : (
-        <EmptyState icon="warehouse" title="No warehouse to ship from yet" text={NO_WAREHOUSE_TEXT} />
+        <EmptyState
+          icon="warehouse"
+          title="No warehouse to ship from yet"
+          text={noWarehouseText(canAddWarehouse)}
+          actions={
+            canAddWarehouse ? (
+              <ButtonLink href={"/operations/inventory/warehouses" as Route} variant="secondary" iconLeft="plus">
+                Add a warehouse
+              </ButtonLink>
+            ) : undefined
+          }
+        />
       )}
     </GlassPanel>
   );

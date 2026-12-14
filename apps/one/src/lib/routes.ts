@@ -80,6 +80,17 @@ export const extraRoutes: readonly RouteDefinition[] = [
     access: "session",
   },
   {
+    // Owner request 2026-12-14: add and edit warehouses (inventory.warehouse.manage); everyone with stock access sees the list.
+    id: "operations-warehouses",
+    path: "/operations/inventory/warehouses",
+    label: "Warehouses",
+    area: "operations",
+    navGroup: null,
+    mobileTab: "work",
+    requiredPermission: "inventory.",
+    access: "session",
+  },
+  {
     id: "operations-factory-orders",
     path: "/operations/inventory/factory-orders",
     label: "Factory orders",

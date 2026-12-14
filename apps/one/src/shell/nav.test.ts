@@ -94,6 +94,23 @@ describe("stock by stage (December 2026, L3)", () => {
   });
 });
 
+describe("warehouses (owner request, 2026-12-14)", () => {
+  it("sits right after Stock by stage in the Operations group and lights up on its own page", () => {
+    const operations = visibleAreas(NAV, new Set([...EVERYTHING, "procurement.payment.read"])).find((area) => area.id === "operations")!;
+    const items = operations.items.map((item) => item.label);
+    expect(items).toEqual(["Overview", "Stock", "Stock by stage", "Warehouses", "Purchasing", "Payables", "Challans"]);
+    expect(currentItem(operations, "/operations/inventory/warehouses", new URLSearchParams())?.label).toBe("Warehouses");
+    expect(areaOf("/operations/inventory/warehouses")).toBe("operations");
+  });
+
+  it("is listed for everyone with stock access, not only those who may add warehouses", () => {
+    const readOnly = new Set(["inventory.stock.read"]);
+    expect(labels(visibleAreas(NAV, readOnly), "operations")).toContain("Warehouses");
+    const withoutStock = new Set([...EVERYTHING].filter((key) => !key.startsWith("inventory.")));
+    expect(labels(visibleAreas(NAV, withoutStock), "operations")).not.toContain("Warehouses");
+  });
+});
+
 describe("areaOf and currentItem", () => {
   it("files custom products under Products although their routes are in sales", () => {
     expect(areaOf("/sales/custom-products")).toBe("products");

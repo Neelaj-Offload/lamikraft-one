@@ -12,9 +12,16 @@ export const EXTERNAL_ID_LABEL: Readonly<Record<string, string>> = { amazon: "AS
 
 const PLATFORM_API: Readonly<Record<string, string>> = { amazon: "Amazon Selling Partner API", flipkart: "Flipkart Seller API" };
 
-export const NO_WAREHOUSE_TEXT =
-  "Add the warehouse your online orders ship from; Amazon, Flipkart, Pepperfry and Website then appear here in Demo mode. " +
-  "Warehouses are added by your Lamikraft One administrator (there is no screen for it yet), so ask them to add it.";
+/**
+ * Why there are no channels yet: the company has no active warehouse. Those who may add one (management and
+ * operations, `inventory.warehouse.manage`) are sent to the Warehouses screen; everyone else is told whom to ask.
+ */
+export function noWarehouseText(canManageWarehouses: boolean): string {
+  const lead = "Add the warehouse your online orders ship from; Amazon, Flipkart, Pepperfry and Website then appear here in Demo mode.";
+  return canManageWarehouses
+    ? `${lead} You can add it on the Warehouses screen.`
+    : `${lead} Warehouses are added by management or operations, so ask them to add it.`;
+}
 
 export type Readiness = { ready: boolean; label: "Live credentials set" | "Waiting for API keys" } | null;
 
