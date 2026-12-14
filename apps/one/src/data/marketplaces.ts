@@ -1,15 +1,17 @@
 /**
  * Marketplaces (module 5, backend/app/modules/marketplaces):
+ * - GET   /api/v1/marketplaces/setup                          active warehouse? live credentials set per platform (booleans)
  * - GET   /api/v1/marketplaces/channels                       the four channels (Demo or Live)
  * - GET   /api/v1/marketplaces/channels/{id}                  listings and recent orders
  * - PATCH /api/v1/marketplaces/channels/{id}                  mode, warehouse, on/off
  * - POST  /api/v1/marketplaces/channels/{id}/listings         map a channel SKU to a product
- * - PATCH /api/v1/marketplaces/listings/{id}                  push on/off, product type, ASIN
+ * - PATCH /api/v1/marketplaces/listings/{id}                  push on/off, product type, ASIN / FSN (external_id)
  * - POST  /api/v1/marketplaces/channels/{id}/simulate-order   Demo: an order arrives
  * - POST  /api/v1/marketplaces/channels/{id}/sync             fetch orders, push free stock (low-stock rules apply)
  * Settlement reports (December scope L2):
  * - GET   /api/v1/marketplaces/channels/{id}/settlements      the channel's imported reports
  * - POST  /api/v1/marketplaces/channels/{id}/settlements      import a file stored with POST /api/v1/files?purpose=import
+ * - POST  /api/v1/marketplaces/channels/{id}/settlements/fetch  Live Amazon: pull new settlement reports (each once)
  * - GET   /api/v1/marketplaces/settlements/{id}               totals, headings, unmapped SKUs
  * - GET   /api/v1/marketplaces/settlements/{id}/by-product    units, gross, deductions by heading, net per product
  * - GET   /api/v1/marketplaces/settlements/template.csv       the generic template (Pepperfry, the website)
@@ -32,12 +34,15 @@ export type SettlementReport = S["SettlementReport"];
 export type ProductPayout = S["ProductPayout"];
 export type StockState = NonNullable<Listing["stock_state"]>;
 export type SettlementParser = "amazon" | "flipkart" | "generic";
+export type MarketplaceSetup = S["MarketplaceSetup"];
+export type SettlementFetchResult = S["SettlementFetchResult"];
 
 const BASE = "/api/v1/marketplaces";
 const channelPath = (id: string): `/api/v1/${string}` => `${BASE}/channels/${encodeURIComponent(id)}`;
 
 export const marketplaceKeys = {
   channels: () => ["marketplaces", "channels"] as const,
+  setup: () => ["marketplaces", "setup"] as const,
   channel: (id: string) => ["marketplaces", "channel", { id }] as const,
   settlements: (channelId: string) => ["marketplaces", "settlements", { channelId }] as const,
   settlement: (id: string) => ["marketplaces", "settlement", { id }] as const,
@@ -48,6 +53,15 @@ export const MARKETPLACE_INVALIDATE = [["marketplaces"] as const, queryKeys.inve
 
 export function useChannels() {
   return useQuery({ queryKey: marketplaceKeys.channels(), queryFn: ({ signal }) => requestUntyped<Channel[]>(api, "get", `${BASE}/channels`, { signal }) });
+}
+
+/** Fetched only when no channel exists: whether that is because the company has no active warehouse yet. */
+export function useMarketplaceSetup(enabled: boolean) {
+  return useQuery({
+    queryKey: marketplaceKeys.setup(),
+    queryFn: ({ signal }) => requestUntyped<MarketplaceSetup>(api, "get", `${BASE}/setup`, { signal }),
+    enabled,
+  });
 }
 
 export function useChannel(id: string) {
@@ -70,7 +84,11 @@ export function createListing(
   return requestUntyped<ChannelDetail>(client, "post", `${channelPath(id)}/listings`, { body });
 }
 
-export function updateListing(id: string, body: { expected_version: number; push_stock?: boolean; is_active?: boolean }, client: ApiClient = api) {
+export function updateListing(
+  id: string,
+  body: { expected_version: number; push_stock?: boolean; is_active?: boolean; external_id?: string | null; product_type?: string | null },
+  client: ApiClient = api,
+) {
   return requestUntyped<ChannelDetail>(client, "patch", `${BASE}/listings/${encodeURIComponent(id)}` as `/api/v1/${string}`, { body });
 }
 
@@ -121,4 +139,9 @@ export async function importSettlement(
   return requestUntyped<SettlementDetail>(client, "post", `${channelPath(channelId)}/settlements`, {
     body: { file_id: stored.id, parser: options.parser ?? null, period_from: options.period_from || null, period_to: options.period_to || null },
   });
+}
+
+/** Live Amazon: list the settlement reports Amazon generated, download the new ones and import each once. */
+export function fetchSettlements(channelId: string, client: ApiClient = api) {
+  return requestUntyped<SettlementFetchResult>(client, "post", `${channelPath(channelId)}/settlements/fetch`, {});
 }

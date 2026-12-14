@@ -5,7 +5,9 @@ import { useId, useState, type FormEvent } from "react";
 import { ProblemError, type ValidationIssue } from "@/lib/api/errors";
 import { useSession } from "@/lib/session/context";
 import {
+  fetchSettlements,
   importSettlement,
+  MARKETPLACE_INVALIDATE,
   SETTLEMENT_TEMPLATE_URL,
   useSettlementReport,
   useSettlement,
@@ -76,6 +78,21 @@ export function SettlementsPanel({ channel }: { channel: ChannelDetail }) {
   const [selected, setSelected] = useState<string | null>(null);
   const [uploading, setUploading] = useState(0);
   const current = selected ?? list.data?.[0]?.id ?? null;
+  const canFetch = channel.capabilities.fetch_settlements?.allowed === true;
+  const queryClient = useQueryClient();
+  const pull = useMutation({
+    mutationFn: () => fetchSettlements(channel.id),
+    onSuccess: async (r) => {
+      await Promise.all(MARKETPLACE_INVALIDATE.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+      const failed = r.reports.filter((x) => x.outcome === "failed");
+      const summary = `${r.imported} imported, ${r.skipped} already here${r.failed ? `, ${r.failed} could not be read` : ""}.`;
+      if (failed.length) toast.warning("Some reports were not imported", { description: `${summary} ${failed[0]!.report_id}: ${failed[0]!.reason ?? ""}` });
+      else if (r.imported === 0) toast.info("No new settlement reports", { description: summary });
+      else toast.success("Settlement reports fetched", { description: r.more_available ? `${summary} More are waiting: fetch again.` : summary });
+    },
+    onError: (error) =>
+      toast.error("Nothing was fetched", { description: error instanceof ProblemError ? (error.detail ?? error.title) : "The connection dropped. Try again." }),
+  });
 
   const columns: Column<Settlement>[] = [
     { key: "period", header: "Period", primary: true, cell: (s) => period(s) },
@@ -115,8 +132,13 @@ export function SettlementsPanel({ channel }: { channel: ChannelDetail }) {
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
+        {canFetch ? (
+          <Button iconLeft="download" loading={pull.isPending} onPress={() => pull.mutate()}>
+            Fetch settlements
+          </Button>
+        ) : null}
         {canImport ? (
-          <Button iconLeft="upload" onPress={() => setUploading((n) => n + 1)}>
+          <Button variant={canFetch ? "secondary" : "primary"} iconLeft="upload" onPress={() => setUploading((n) => n + 1)}>
             Upload a settlement report
           </Button>
         ) : null}
@@ -124,7 +146,9 @@ export function SettlementsPanel({ channel }: { channel: ChannelDetail }) {
           Download the template
         </ButtonLink>
         <p className="t-caption text-ink-3">
-          {channel.kind === "amazon" || channel.kind === "flipkart"
+          {canFetch
+            ? "Fetch pulls the settlement reports Amazon generated in the last 90 days; each imports once."
+            : channel.kind === "amazon" || channel.kind === "flipkart"
             ? `Upload the ${LAYOUT_LABEL[defaultLayout(channel.kind)]} as the platform gives it.`
             : "Fill the template (order id, SKU, heading, amount) from the platform's statement."}
         </p>
