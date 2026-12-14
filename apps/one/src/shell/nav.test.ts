@@ -36,9 +36,16 @@ describe("the Phase 1 menu (2026-12-12)", () => {
     }
   });
 
+  it("also leaves production, cut plans, completeness and finance exceptions out (2026-12-14)", () => {
+    for (const hidden of ["/operations/production/work-orders", "/operations/cutting", "/products/completeness", "/finance/exceptions"]) {
+      expect(allHrefs).not.toContain(hidden);
+      expect(matchRoute(hidden)).not.toBeNull();
+    }
+  });
+
   it("shows the two kinds of product and the yield calculator in the Products group", () => {
     const areas = visibleAreas(NAV, EVERYTHING);
-    expect(labels(areas, "products")).toEqual(["Products", "Custom products", "Price lists", "Completeness", "Yield calculator"]);
+    expect(labels(areas, "products")).toEqual(["Products", "Custom products", "Price lists", "Yield calculator"]);
     expect(labels(areas, "sales")).not.toContain("Custom products");
   });
 

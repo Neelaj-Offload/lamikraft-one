@@ -14,12 +14,14 @@ import { CodeReasonDialog, DemoBadge, stagger } from "./parts";
 
 const FAILED = "That did not go through";
 
-/** Credit notes are made in Tally (2026-12-12), so they are not offered here; existing ones still open by URL. */
+/**
+ * Credit notes are made in Tally (2026-12-12), so they are not offered here; existing ones still open by URL. The
+ * exceptions screen is off the menu too (2026-12-14); a blocked issue still links to its filtered view.
+ */
 const SCREENS: { href: string; label: string; icon: IconName; line: string; demo?: boolean }[] = [
   { href: "/finance/invoices", label: "Invoices", icon: "receipt", line: "Drafts, approvals and issued invoices, with what each still owes." },
   { href: "/finance/receipts", label: "Receipts", icon: "banknote", line: "Money received from customers and the invoices it settled." },
   { href: "/finance/ageing", label: "Ageing", icon: "clock", line: "What each customer owes, by how long it has been due." },
-  { href: "/finance/exceptions", label: "Exceptions", icon: "alert", line: "Blocked issues, overdue invoices, loose receipts and thin margins." },
   { href: "/finance/accounting-sync", label: "Accounting sync", icon: "refresh", line: "Hand issued documents to accounting as a journal, then reconcile.", demo: true },
 ];
 
@@ -45,9 +47,6 @@ function attentionRows(s: FinanceSummary): AttentionRow[] {
   }
   if (s.drafts > 0) {
     rows.push({ id: "drafts", icon: "edit", title: plural(s.drafts, "draft to finish", "drafts to finish"), detail: "Not yet submitted for approval.", ask: "Submit", tone: "neutral", href: "/finance/invoices?status=draft" });
-  }
-  if (s.margin_exceptions > 0) {
-    rows.push({ id: "margin", icon: "percent", title: plural(s.margin_exceptions, "quotation is below the margin policy", "quotations are below the margin policy"), detail: "Issued to customers at less than the agreed margin.", ask: "Review", tone: "amber", href: "/finance/exceptions?view=margin" });
   }
   if (s.sync_attention > 0) {
     rows.push({ id: "sync", icon: "refresh", title: plural(s.sync_attention, "accounting export needs a look", "accounting exports need a look"), detail: "An export failed, or its reconciliation did not match.", ask: "Check", tone: "ember", href: "/finance/accounting-sync" });
