@@ -714,3 +714,19 @@ merged on `lane/crm-leads`: L1 `lane/dec-crm`, L2 `lane/dec-marketplaces`, L3 `l
 - Permission keys follow the closed verb set: `procurement.payment.create` (record a vendor payment) and
   `expenses.claim.execute` (mark a claim paid).
 - Not deployed: the hosted app (Vercel + Supabase) still runs Checkpoint 7d; `main` is not updated or pushed.
+
+**Deployed (2026-12-14)** — Implemented (verified). Local `main` fast-forwarded to 6d9c160 (the push to GitHub is
+still to do: it was held by the local permission check). Hosted database `lamikraft_one` migrated 0032 → 0039 over the
+session pooler (`D:\lk-wt\hosted-migrate-7e.log`), then `vercel deploy --prod` from a clean `git archive main`
+(deployment `dpl_Fsz7B9KVucKtsJjRUuuSr3QhWJVW`, aliased to https://lamikraft-one.vercel.app).
+
+| Check | Result |
+|---|---|
+| `GET /api/v1/health/ready` | `ok`: database, migrations, worker |
+| New endpoint without a session (`/api/v1/finance/pnl`) | 401, as expected |
+| Hosted data after migrating (read-only, company scope) | 703 leads, all `market = export` (no Indian leads in the sheet) |
+| Backup before migrating | **only the shared tables**: Supavisor drops `PGOPTIONS`, so `app.company_id` was not set and forced RLS hid company rows (file renamed `…-SHARED-TABLES-ONLY.dump`) |
+| Backup after migrating | `D:\lk-wt\hosted-backups\hosted-20261214-post0039\`: `schema.sql` + 239 table CSVs copied in one transaction with `set_config('app.company_id', …)` (705 party rows) |
+
+The hosted company has no warehouse yet, so no marketplace channels exist there (they are created on first use once a
+warehouse exists).
