@@ -35,8 +35,9 @@ from app.modules.marketplaces.adapters import (
     AdapterError,
     ExternalLine,
     ExternalOrder,
+    PushSkipped,
     adapter_for,
-    amazon_configured,
+    live_configured,
 )
 from app.modules.marketplaces.models import MarketplaceChannel, MarketplaceListing, MarketplaceOrder
 from app.platform.service import query
@@ -45,6 +46,7 @@ from app.platform.uow import UnitOfWork
 READ = "marketplaces.channel.read"
 MANAGE = "marketplaces.channel.manage"
 RUN = "marketplaces.channel.run"
+SETTLEMENT_IMPORT = "marketplaces.settlement.import"
 SOURCE = "marketplace_order"
 ONLINE = "online"
 StockState = Literal["ok", "low_stock", "paused_low_stock"]
@@ -119,6 +121,8 @@ class ListingRead(BaseModel):
     last_pushed_qty: str | None
     last_pushed_at: datetime | None
     last_push_error: str | None
+    #: why stock cannot be sent to the platform yet (Flipkart FSN or Amazon product type missing); None when it can
+    push_blocker: str | None = None
     version: int
 
 
@@ -143,6 +147,7 @@ class ChannelRead(BaseModel):
     warehouse_id: uuid.UUID
     warehouse_code: str
     is_active: bool
+    #: the platform's live credentials are set in the server environment (never their values)
     live_available: bool
     last_synced_at: datetime | None
     last_sync_summary: dict[str, Any] | None
@@ -169,7 +174,19 @@ class SyncSummary(BaseModel):
     orders_held: int
     listings_pushed: int
     push_errors: list[str]
+    #: listings not sent because they are incomplete (no FSN on Flipkart, no product type on Amazon), with the reason
+    push_skipped: list[str] = Field(default_factory=list)
     error: str | None = None
+
+
+class MarketplaceSetup(BaseModel):
+    """What the Marketplaces screen needs before any channel exists."""
+
+    #: the channels are created (in Demo) once the company has an active warehouse to ship from
+    has_active_warehouse: bool
+    channel_count: int
+    #: platform kind -> live credentials set in the server environment (never their values)
+    live_configured: dict[str, bool]
 
 
 # ---- helpers -------------------------------------------------------------------------------------------------
@@ -182,7 +199,16 @@ def _cap(ok: bool, reason: str) -> Capability:
 
 
 def _live_available(kind: str) -> bool:
-    return kind == "amazon" and amazon_configured()
+    return live_configured(kind)
+
+
+def push_blocker(kind: str, ln: MarketplaceListing) -> str | None:
+    """Why a listing's stock cannot be sent to the platform in Live mode (shown on the listing, never silent)."""
+    if kind == "flipkart" and not (ln.external_id or "").strip():
+        return "Add the Flipkart FSN to send stock"
+    if kind == "amazon" and not (ln.product_type or "").strip():
+        return "Add the Amazon product type to send stock"
+    return None
 
 
 def ensure_default_channels(uow: UnitOfWork) -> None:
@@ -258,7 +284,7 @@ def _channel_read(uow: UnitOfWork, ch: MarketplaceChannel) -> dict[str, Any]:
     low = uow.session.scalar(select(func.count()).select_from(MarketplaceListing).where(
         MarketplaceListing.channel_id == ch.id, MarketplaceListing.is_active.is_(True),
         MarketplaceListing.stock_state.in_(("low_stock", "paused_low_stock")))) or 0
-    manage, run = uow.actor.can(MANAGE), uow.actor.can(RUN)
+    manage, run, can_import = uow.actor.can(MANAGE), uow.actor.can(RUN), uow.actor.can(SETTLEMENT_IMPORT)
     return {
         "id": ch.id, "code": ch.code, "name": ch.name, "kind": ch.kind, "mode": ch.mode, "warehouse_id": ch.warehouse_id,
         "warehouse_code": wh_code, "is_active": ch.is_active, "live_available": _live_available(ch.kind),
@@ -269,11 +295,16 @@ def _channel_read(uow: UnitOfWork, ch: MarketplaceChannel) -> dict[str, Any]:
             "manage": _cap(manage, "permission_denied"),
             "sync": _cap(run and ch.is_active, "permission_denied" if not run else "inactive"),
             "simulate": _cap(run and ch.mode == "demo" and ch.is_active, "permission_denied" if not run else "live_mode"),
+            "fetch_settlements": _cap(
+                can_import and ch.kind == "amazon" and ch.mode == "live",
+                "permission_denied" if not can_import else "not_supported" if ch.kind != "amazon" else "demo_mode",
+            ),
         },
     }
 
 
-def _listing_read(uow: UnitOfWork, ln: MarketplaceListing, warehouse_id: uuid.UUID, products: dict[uuid.UUID, tuple[str, str]]) -> ListingRead:
+def _listing_read(uow: UnitOfWork, ln: MarketplaceListing, warehouse_id: uuid.UUID, products: dict[uuid.UUID, tuple[str, str]],
+                  kind: str = "") -> ListingRead:
     key, name = products.get(ln.product_id, ("", ""))
     online = _online(uow, ln.product_id, warehouse_id)
     return ListingRead(
@@ -282,7 +313,8 @@ def _listing_read(uow: UnitOfWork, ln: MarketplaceListing, warehouse_id: uuid.UU
         is_active=ln.is_active, free_quantity=_fmt(online + _available(uow, ln.product_id, warehouse_id)),
         online_quantity=_fmt(online), stock_state=ln.stock_state,  # type: ignore[arg-type]
         last_pushed_qty=_fmt(ln.last_pushed_qty) if ln.last_pushed_qty is not None else None,
-        last_pushed_at=ln.last_pushed_at, last_push_error=ln.last_push_error, version=ln.version,
+        last_pushed_at=ln.last_pushed_at, last_push_error=ln.last_push_error, push_blocker=push_blocker(kind, ln),
+        version=ln.version,
     )
 
 
@@ -301,6 +333,18 @@ def list_channels(uow: UnitOfWork) -> list[ChannelRead]:
     return [ChannelRead(**_channel_read(uow, ch)) for ch in rows]
 
 
+def setup(uow: UnitOfWork) -> MarketplaceSetup:
+    """Whether the channels can exist yet (an active warehouse) and which platforms have live credentials."""
+    uow.actor.require(READ)
+    ensure_default_channels(uow)
+    warehouses = uow.session.scalar(select(func.count()).select_from(Warehouse).where(
+        Warehouse.company_id == uow.actor.company_id, Warehouse.is_active.is_(True))) or 0
+    channels = uow.session.scalar(select(func.count()).select_from(MarketplaceChannel).where(
+        MarketplaceChannel.company_id == uow.actor.company_id)) or 0
+    return MarketplaceSetup(has_active_warehouse=warehouses > 0, channel_count=int(channels),
+                            live_configured={kind: live_configured(kind) for _, _, kind in DEFAULT_CHANNELS})
+
+
 @query(READ)
 def get_channel(uow: UnitOfWork, channel_id: uuid.UUID) -> ChannelDetail:
     ch = _channel(uow, channel_id)
@@ -313,7 +357,7 @@ def get_channel(uow: UnitOfWork, channel_id: uuid.UUID) -> ChannelDetail:
                                       .order_by(MarketplaceOrder.ordered_at.desc()).limit(50)))
     return ChannelDetail(
         **_channel_read(uow, ch),
-        listings=[_listing_read(uow, ln, ch.warehouse_id, products) for ln in listings],
+        listings=[_listing_read(uow, ln, ch.warehouse_id, products, ch.kind) for ln in listings],
         orders=[_order_read(o) for o in orders],
     )
 
@@ -333,6 +377,9 @@ def update_channel(uow: UnitOfWork, channel_id: uuid.UUID, data: ChannelUpdate) 
                                                         Warehouse.company_id == uow.actor.company_id)) is None:
             raise NotFound(code="not_found", resource_type="inventory.warehouse")
         ch.warehouse_id = data.warehouse_id
+    if data.mode == "live" and ch.mode != "live":
+        # orders are taken from the moment the channel goes Live; earlier platform orders are not imported
+        ch.last_synced_at = uow.now()
     if data.mode is not None:
         ch.mode = data.mode
     if data.is_active is not None:
@@ -496,9 +543,12 @@ def sync_channel(uow: UnitOfWork, channel_id: uuid.UUID, *, client: httpx.Client
                                           Decimal(ch.pause_below))
             ln.stock_state = state
             try:
-                adapter.push_quantity(ln.channel_sku, int(quantity), product_type=ln.product_type)
+                adapter.push_quantity(ln.channel_sku, int(quantity), product_type=ln.product_type, external_id=ln.external_id)
                 ln.last_pushed_qty, ln.last_pushed_at, ln.last_push_error = quantity, uow.now(), None
                 summary.listings_pushed += 1
+            except PushSkipped as exc:
+                ln.last_push_error = f"Not sent: {exc}"[:500]
+                summary.push_skipped.append(f"{ln.channel_sku}: {exc}")
             except AdapterError as exc:
                 ln.last_push_error = str(exc)[:500]
                 summary.push_errors.append(f"{ln.channel_sku}: {exc}")

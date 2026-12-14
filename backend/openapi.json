@@ -19508,6 +19508,88 @@
         "title": "FeedbackOutcome",
         "type": "string"
       },
+      "FetchedReport": {
+        "description": "One Amazon settlement report looked at by a fetch.",
+        "properties": {
+          "net": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net"
+          },
+          "outcome": {
+            "enum": [
+              "imported",
+              "skipped",
+              "failed"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "period_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period From"
+          },
+          "period_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period To"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "report_id": {
+            "title": "Report Id",
+            "type": "string"
+          },
+          "settlement_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Settlement Id"
+          }
+        },
+        "required": [
+          "report_id",
+          "outcome"
+        ],
+        "title": "FetchedReport",
+        "type": "object"
+      },
       "FieldChange": {
         "properties": {
           "after": {
@@ -26722,6 +26804,17 @@
             ],
             "title": "Product Type"
           },
+          "push_blocker": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Push Blocker"
+          },
           "push_stock": {
             "title": "Push Stock",
             "type": "boolean"
@@ -27950,6 +28043,33 @@
         ],
         "title": "Market",
         "type": "string"
+      },
+      "MarketplaceSetup": {
+        "description": "What the Marketplaces screen needs before any channel exists.",
+        "properties": {
+          "channel_count": {
+            "title": "Channel Count",
+            "type": "integer"
+          },
+          "has_active_warehouse": {
+            "title": "Has Active Warehouse",
+            "type": "boolean"
+          },
+          "live_configured": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "title": "Live Configured",
+            "type": "object"
+          }
+        },
+        "required": [
+          "has_active_warehouse",
+          "channel_count",
+          "live_configured"
+        ],
+        "title": "MarketplaceSetup",
+        "type": "object"
       },
       "MasterCommand": {
         "properties": {
@@ -56919,6 +57039,48 @@
         "title": "SettlementDetail",
         "type": "object"
       },
+      "SettlementFetchResult": {
+        "properties": {
+          "channel_id": {
+            "format": "uuid",
+            "title": "Channel Id",
+            "type": "string"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "imported": {
+            "title": "Imported",
+            "type": "integer"
+          },
+          "more_available": {
+            "title": "More Available",
+            "type": "boolean"
+          },
+          "reports": {
+            "items": {
+              "$ref": "#/components/schemas/FetchedReport"
+            },
+            "title": "Reports",
+            "type": "array"
+          },
+          "skipped": {
+            "title": "Skipped",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "channel_id",
+          "imported",
+          "skipped",
+          "failed",
+          "reports",
+          "more_available"
+        ],
+        "title": "SettlementFetchResult",
+        "type": "object"
+      },
       "SettlementImport": {
         "additionalProperties": false,
         "properties": {
@@ -60646,6 +60808,13 @@
               "type": "string"
             },
             "title": "Push Errors",
+            "type": "array"
+          },
+          "push_skipped": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Push Skipped",
             "type": "array"
           }
         },
@@ -88231,6 +88400,56 @@
         }
       }
     },
+    "/api/v1/marketplaces/channels/{channel_id}/settlements/fetch": {
+      "post": {
+        "description": "Live Amazon only: list the settlement reports Amazon generated (last 90 days), download the new ones and import\neach once (a report already imported, by report or by identical file, is skipped). 409 ``demo_mode`` in Demo,\n409 ``settlement_pull_unsupported`` for other platforms, 503 ``marketplace_unavailable`` when Amazon fails.",
+        "operationId": "marketplaces_fetch_settlements",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "channel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Channel Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementFetchResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Fetch Settlements",
+        "tags": [
+          "marketplaces"
+        ],
+        "x-authz": {
+          "kind": "permission",
+          "permissions": [
+            "marketplaces.settlement.import"
+          ]
+        }
+      }
+    },
     "/api/v1/marketplaces/channels/{channel_id}/simulate-order": {
       "post": {
         "description": "Demo: an order arrives for one listing and takes its stock out.",
@@ -88524,6 +88743,34 @@
           "kind": "permission",
           "permissions": [
             "marketplaces.settlement.read"
+          ]
+        }
+      }
+    },
+    "/api/v1/marketplaces/setup": {
+      "get": {
+        "description": "Whether the channels exist yet (they need an active warehouse to ship from) and which platforms have their\nlive credentials set on the server (true/false only, never the values).",
+        "operationId": "marketplaces_marketplace_setup",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketplaceSetup"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Marketplace Setup",
+        "tags": [
+          "marketplaces"
+        ],
+        "x-authz": {
+          "kind": "permission",
+          "permissions": [
+            "marketplaces.channel.read"
           ]
         }
       }

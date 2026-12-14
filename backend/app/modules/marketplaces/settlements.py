@@ -4,8 +4,13 @@ and read the payout by product.
 The file arrives through the platform file store (``POST /api/v1/files?purpose=import``); the import reads it once,
 parses it with the channel's layout (``settlement_parsers``), maps each channel SKU to a catalogue product through the
 channel's listings and stores the lines. Unmapped SKUs are kept and listed, never dropped. The same file is imported
-once per channel (409 ``settlement_already_imported``). API pull of settlements is later work.
-Spec: docs/superpowers/specs/2026-12-12-december-scope-design.md (L2)
+once per channel (409 ``settlement_already_imported``).
+
+A Live Amazon channel can also pull its settlement reports (``fetch_settlements``): Amazon generates the flat file v2
+reports; they are listed, downloaded, stored in the file store and imported through the same path. A report imports
+once: it is skipped when a settlement from the same report (file name) or the same bytes already exists. Flipkart's
+reports API is a paid partner-only service, so Flipkart settlements stay an upload.
+Spec: docs/superpowers/specs/2026-12-12-december-scope-design.md (L2), docs/runbooks/marketplace-live.md
 """
 
 from __future__ import annotations
@@ -17,12 +22,13 @@ from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal
 
+import httpx
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import func, select
 
 from app.core.csv_safe import write_csv
 from app.core.db.base import new_id
-from app.core.errors import Conflict, NotFound, ValidationFailed
+from app.core.errors import Conflict, NotFound, ServiceUnavailable, ValidationFailed
 from app.core.money import CURRENCY_EXPONENT, MONEY_STORAGE_PLACES, quantize_money
 from app.modules.catalogue.models import Product
 from app.modules.imports.readers import read_file
@@ -111,6 +117,29 @@ class ProductPayout(BaseModel):
     deductions: dict[str, str]
     other: str
     net: str
+
+
+class FetchedReport(BaseModel):
+    """One Amazon settlement report looked at by a fetch."""
+
+    report_id: str
+    outcome: Literal["imported", "skipped", "failed"]
+    #: why it was skipped or failed (already imported, unreadable ...)
+    reason: str | None = None
+    settlement_id: uuid.UUID | None = None
+    period_from: date | None = None
+    period_to: date | None = None
+    net: str | None = None
+
+
+class SettlementFetchResult(BaseModel):
+    channel_id: uuid.UUID
+    imported: int
+    skipped: int
+    failed: int
+    reports: list[FetchedReport]
+    #: more reports are waiting than one fetch takes; fetch again
+    more_available: bool
 
 
 class SettlementReport(BaseModel):
@@ -367,3 +396,66 @@ def file_access(uow: UnitOfWork, obj: object) -> bool | None:
     if not used:
         return None
     return uow.actor.can(READ)
+
+
+# ---- pull from the platform (Amazon, Live) ------------------------------------------------------------------------
+#: reports downloaded per fetch (Amazon allows a burst of 15 report-document calls)
+FETCH_LIMIT = 10
+
+
+def report_file_name(report_id: str) -> str:
+    return f"amazon-settlement-{report_id}.txt"
+
+
+def fetch_settlements(uow: UnitOfWork, channel_id: uuid.UUID, *, client: httpx.Client | None = None) -> SettlementFetchResult:
+    """List Amazon's settlement reports, download the new ones and import each once (Live Amazon channels only)."""
+    from app.modules.marketplaces.adapters import AdapterError
+    from app.modules.marketplaces.amazon import AmazonAdapter
+    from app.platform.files import service as files
+
+    uow.actor.require(IMPORT)
+    ch = _channel(uow, channel_id)
+    if ch.kind != "amazon":
+        raise Conflict("Settlement reports are pulled from Amazon only; upload this channel's report file instead",
+                       code="settlement_pull_unsupported")
+    if ch.mode != "live":
+        raise Conflict("Fetching settlements needs the channel in Live mode with the Amazon credentials set on the server; "
+                       "in Demo, upload the settlement report file instead", code="demo_mode")
+    try:
+        adapter = AmazonAdapter(client)
+        refs = adapter.list_settlement_reports()
+    except AdapterError as exc:
+        raise ServiceUnavailable(str(exc), code="marketplace_unavailable") from None
+    known = set(uow.session.scalars(select(MarketplaceSettlement.source_file_name).where(
+        MarketplaceSettlement.company_id == uow.actor.company_id, MarketplaceSettlement.channel_id == ch.id,
+        MarketplaceSettlement.source_file_name.in_([report_file_name(r.report_id) for r in refs])))) if refs else set()
+    reports: list[FetchedReport] = []
+    pending = [r for r in refs if report_file_name(r.report_id) not in known]
+    for ref in refs:
+        if report_file_name(ref.report_id) in known:
+            reports.append(FetchedReport(report_id=ref.report_id, outcome="skipped", reason="Already imported"))
+    for ref in pending[:FETCH_LIMIT]:
+        try:
+            data = adapter.download_report(ref.document_id)
+        except AdapterError as exc:
+            reports.append(FetchedReport(report_id=ref.report_id, outcome="failed", reason=str(exc)[:300]))
+            continue
+        stored = files.store_generated(uow, data, filename=report_file_name(ref.report_id), purpose="import")
+        try:
+            settlement = import_settlement(uow, ch.id, SettlementImport(file_id=stored.id, parser="amazon"))
+        except Conflict as exc:
+            reports.append(FetchedReport(report_id=ref.report_id, outcome="skipped",
+                                         reason="The same file was already imported" if exc.code == "settlement_already_imported" else exc.detail))
+            continue
+        except ValidationFailed as exc:
+            reports.append(FetchedReport(report_id=ref.report_id, outcome="failed", reason=exc.detail[:300]))
+            continue
+        reports.append(FetchedReport(
+            report_id=ref.report_id, outcome="imported", settlement_id=settlement.id, period_from=settlement.period_from,
+            period_to=settlement.period_to, net=_money(settlement.net_amount, settlement.currency),
+        ))
+    count = {k: sum(1 for r in reports if r.outcome == k) for k in ("imported", "skipped", "failed")}
+    uow.audit("marketplaces.settlement.fetched", resource_type="marketplaces.channel", resource_id=ch.id, resource_label=ch.code,
+              details={**count, "listed": len(refs)})
+    return SettlementFetchResult(channel_id=ch.id, imported=count["imported"], skipped=count["skipped"], failed=count["failed"],
+                                 reports=reports, more_available=len(pending) > FETCH_LIMIT)

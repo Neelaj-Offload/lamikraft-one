@@ -24,6 +24,14 @@ def list_channels(actor: Actor) -> list[svc.ChannelRead]:
         return svc.list_channels(uow)
 
 
+@router.get("/setup", openapi_extra=requires(svc.READ))
+def marketplace_setup(actor: Actor) -> svc.MarketplaceSetup:
+    """Whether the channels exist yet (they need an active warehouse to ship from) and which platforms have their
+    live credentials set on the server (true/false only, never the values)."""
+    with UnitOfWork(actor) as uow:
+        return svc.setup(uow)
+
+
 @router.get("/channels/{channel_id}", openapi_extra=requires(svc.READ))
 def get_channel(actor: Actor, channel_id: uuid.UUID) -> svc.ChannelDetail:
     return svc.get_channel(actor, channel_id)
@@ -90,6 +98,15 @@ def import_settlement(actor: Actor, channel_id: uuid.UUID, body: st.SettlementIm
     with UnitOfWork(actor) as uow:
         settlement_id = st.import_settlement(uow, channel_id, body).id
     return st.get_settlement(actor, settlement_id)
+
+
+@router.post("/channels/{channel_id}/settlements/fetch", openapi_extra=requires(st.IMPORT))
+def fetch_settlements(actor: Actor, channel_id: uuid.UUID) -> st.SettlementFetchResult:
+    """Live Amazon only: list the settlement reports Amazon generated (last 90 days), download the new ones and import
+    each once (a report already imported, by report or by identical file, is skipped). 409 ``demo_mode`` in Demo,
+    409 ``settlement_pull_unsupported`` for other platforms, 503 ``marketplace_unavailable`` when Amazon fails."""
+    with UnitOfWork(actor) as uow:
+        return st.fetch_settlements(uow, channel_id)
 
 
 @router.get("/settlements/{settlement_id}", openapi_extra=requires(st.READ))
