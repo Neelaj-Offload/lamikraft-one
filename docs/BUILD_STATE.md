@@ -730,3 +730,19 @@ session pooler (`D:\lk-wt\hosted-migrate-7e.log`), then `vercel deploy --prod` f
 
 The hosted company has no warehouse yet, so no marketplace channels exist there (they are created on first use once a
 warehouse exists).
+
+**Follow-up (2026-12-14): Phase 1 trim and live-ready marketplaces** — Implemented (verified). Production, cut plans,
+product completeness and finance exceptions taken off the menu and hubs (pages stay registered). Branch
+`lane/dec-live-marketplaces`: Amazon orders on Orders v2026-01-01 `searchOrders` (v0 retires 2027-03-27), settlement
+reports fetched from the Reports API (`POST /marketplaces/channels/{id}/settlements/fetch`), live Flipkart adapter
+(Seller API v3: token, shipments filter, inventory update by FSN; unverified details listed atop `flipkart.py`),
+`GET /marketplaces/setup`, readiness badges, FSN on Flipkart listings, change of shipping warehouse, Live starts the
+import from that moment. Runbooks `docs/runbooks/marketplace-live.md` and `marketplace-api-keys-for-commerce-team.md`.
+Every platform call is tested against mocked HTTP only; no real platform has been called.
+
+| Check | Result |
+|---|---|
+| Lane tests (adapters 18 unit, 6 live integration, existing marketplaces and contract) | 71 passed |
+| `npm run check -- --keep-going` | 9/10 PASS (the Hypothesis DLL block as before) |
+| Unit + contract + all marketplaces integration, without the Hypothesis modules | 735 passed, 0 failed |
+| Deploy `dpl_CFTd3gKiGTwwoyp5gV3D5nzphJfd` (no migration), `GET /api/v1/health/ready` | `ok` |
