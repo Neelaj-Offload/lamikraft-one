@@ -816,7 +816,7 @@ hosted company 833 links for 323 of 853 products were queued; 168 of the 215 pro
 website photo (the Amazon report carries no image links) and need Amazon's images (Category Listings Report, or the
 Catalog API once keys exist).
 
-**Incident 2026-12-15 ~07:55–08:25 IST+0 (UTC), worker only:** the first version of the image job held its job
+**Incident 2026-12-15 07:55–08:25 UTC (13:25–13:55 IST), worker only:** the first version of the image job held its job
 transaction and a second one open while downloading. The hosted worker ran 4 jobs on a pool of 2 + 2 connections, so
 jobs waited on each other until the pool timed out; every background job failed and re-queued (a few recurring
 sweeps reached `dead`; their schedules run them again). Fixed by downloading with no connection held (claim, fetch,
