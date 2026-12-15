@@ -69,8 +69,9 @@ of `nextPageUrl`.
 On the channel page, **Map a product** links each platform SKU to a catalogue product. The SKU must be exactly what the
 platform shows.
 
-- **Amazon**: the SKU (seller SKU), optionally the ASIN, and the **Amazon product type** (for example `CUTTING_BOARD`).
-  Stock is not sent without the product type.
+- **Amazon**: the SKU (seller SKU) and optionally the ASIN. The **Amazon product type** (for example `CUTTING_BOARD`)
+  is read from Amazon on the first live sync and kept on the listing; set it by hand only if Amazon cannot say (the
+  row then shows the error).
 - **Flipkart**: the SKU and the **FSN** (Flipkart's product id, on the listing in Seller Hub). Stock is sent by FSN, so
   a listing without one is **not sent**. Its row shows "Add the Flipkart FSN to send stock", and the sync summary lists
   it under "not sent". Add or correct the FSN with **Edit** on the listing.
@@ -78,9 +79,29 @@ platform shows.
 An order for an SKU that is not mapped is kept as **Needs attention** with the reason. It is never dropped. Map the SKU,
 then post the stock by hand or wait for the next order.
 
-## 4. Switch a channel to Live
+### Loading every listing at once (2026-12-14)
 
-Channel page › **Switch to Live** (managers only). The button appears only when the credentials are set. The server
+`lk import marketplace-catalogue` maps whole platform exports in one go (spec
+`docs/superpowers/specs/2026-12-14-marketplace-catalogue-go-live-design.md`). Run it from `backend/`:
+
+```
+uv run --locked python -m app.cli import marketplace-catalogue \
+    --master "Lamikraft Catalogue 2026.xlsx" --amazon "All+Listings+Report_<date>.txt" \
+    --flipkart "Flipkart Listings.xls" --website "LamiKraft Products Export <date>.xlsx" \
+    --as <admin email> --company lamikraft --warehouse KOL --review review.xlsx   # add --apply to write
+```
+
+It creates the catalogue products (key `DESIGN-DECOR-STEP` on the International size ladder), **sets** made of their
+parts (`CB02-4_3_2-953-SO3`, `LAMI_4XBLM` …), the Amazon / Flipkart / website listings (ASIN or FSN as the
+external id; of several SKUs for one product on a channel only the active one with most stock is sent stock) and one
+**opening-stock batch** for the warehouse (the lower of the Amazon and Flipkart quantities), submitted for a second
+person to approve at `/operations/inventory/opening/<id>` (the command prints the link). Without `--apply` nothing is saved. Running it again with newer exports
+adds what is new and changes nothing else. `review.xlsx` lists every product, set, listing, opening line and problem.
+
+A set never holds stock: its free quantity is what its parts allow, and an order for a set takes its parts out.
+
+Settings › Integrations › **Marketplaces** › **Turn on Live**, or the channel page › **Switch to Live** (managers
+only; both call the same server check). The button appears only when the credentials are set. The server
 refuses Live without them, and Pepperfry and the Website have no live connection yet.
 
 - Orders are imported **from the moment of the switch**. Earlier platform orders are not imported, so stock already

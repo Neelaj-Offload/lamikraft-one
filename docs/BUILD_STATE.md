@@ -760,3 +760,42 @@ Settings › Company › Stock policy › default warehouse `KOL` (needed once a
 | `npm run check -- --keep-going` | 9/10 PASS (Hypothesis DLL block as before) |
 | Unit + contract without the Hypothesis modules | 714 passed, 0 failed |
 | apps/one vitest (incl. 16 warehouse-form, 2 nav tests) | 105 passed |
+
+## 21. Marketplace catalogue, sets and go-live (2026-12-14/15)
+
+Spec `docs/superpowers/specs/2026-12-14-marketplace-catalogue-go-live-design.md`; runbook
+`docs/runbooks/marketplace-live.md` ("Loading every listing at once"). Migration `0040_product_sets` (one head).
+
+### Implemented (verified)
+
+- **Sets** in the catalogue: `item_class = 'set'`, table `catalogue_product_component` (one level, RLS), never
+  stock-tracked. Marketplace free quantity of a set = min over parts of floor(free(part) / qty); an order for a set
+  posts its parts (ONLINE first); a short part holds the order naming the part.
+- **`lk import marketplace-catalogue`**: master catalogue (SKU Master) + Amazon All Listings + Flipkart listings
+  (`.xls`, new dependency `xlrd`) + website variants → products keyed `DESIGN-DECOR-STEP` on the International ladder
+  (Domestic rows re-keyed by size), sets from SO2/SO3, 4X/6X and PMCO SKUs, listings per channel (one listing per
+  product and channel is sent stock), one opening batch (the lower of the Amazon and Flipkart quantities) submitted for
+  a second person's approval. Dry run by default, `--review` workbook, re-runnable (second run: 0 created, 614
+  unchanged). On the owner's files: 853 products (63 sets), 614 listings (Amazon 205, Flipkart 91, website 318),
+  opening stock for 81 items / 1,327 pieces, 110 problems listed (101 website variants without a catalogue product,
+  7 Domestic sizes not on the International ladder, 2 SKUs whose step disagrees with their size).
+- Amazon **product type** is read from Amazon (`getListingsItem`) on the first live push and kept; missing it no
+  longer blocks a listing.
+- **Settings › Integrations › Marketplaces**: key status per channel and Turn on Live / Switch to Demo for managers
+  (same PATCH and server check as the channel page); no control when keys are missing.
+- Fix: products created by an import, seed or migration now carry that origin in `catalogue.product.created`, so the
+  "Catalogue changed" notice stays quiet for bulk loads (it notified every sales user for each imported product).
+
+| Check | Result |
+|---|---|
+| `npm run check -- --keep-going` (Windows) | 9/10 PASS; pytest unit + contract blocked by Smart App Control (Hypothesis DLL) |
+| Unit + contract in Linux (`python:3.14-slim`, `.claude/pytest-in-docker.sh`, all Hypothesis modules included) | 870 passed, exit 0 |
+| Integration in Linux: catalogue, inventory, imports | 173 passed |
+| Integration in Linux after the last fixes: marketplaces (unit + 4 integration files) and catalogue | 186 passed |
+| apps/one vitest (6 new for the Live switch) | 111 passed |
+| Local apply on `crown-demo`, twice; browser check of Settings › Integrations and the Amazon channel page (sets listed) | as expected |
+
+Smart App Control now also blocks `uharfbuzz` (`_harfbuzz` DLL), so any test that starts the app fails on the Windows
+host; integration tests run in the Linux container above against `lk-postgres` (owner's setting; not changed).
+Docker Desktop crashed on its stale `dockerInference` socket again on 2026-12-15; fixed by setting the socket folders
+aside (never a factory reset).

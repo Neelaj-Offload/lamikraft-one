@@ -88,7 +88,7 @@ Dry run unless `--apply`; `--review` writes the review workbook (sheets *Product
 - Products: every master row (Domestic and International merged by design + decor + dimensions), plus the products
   the channel SKUs need (a master design in another decor, the unmatched families). Category from the master (or the
   listing's category for unmatched ones), names from the master or the best listing title, dimensions from the
-  master or the SKU, `origin = "marketplace_import"`.
+  master or the SKU, `origin = "import"` with `origin_ref = "marketplace-catalogue:<master|listing>"`.
 - Listings: Amazon (SKU, ASIN as external id, active flag from status), Flipkart (SKU trimmed, FSN as external id),
   website (variant SKU, mapped to the master by design/size/decor; Demo only).
 - Opening stock: for each stock-tracked product, the lower of its Amazon and Flipkart quantities (per platform, the
