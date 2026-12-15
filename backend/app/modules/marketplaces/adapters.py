@@ -66,6 +66,10 @@ class Adapter(Protocol):
 
     def push_quantity(self, sku: str, quantity: int, *, product_type: str | None, external_id: str | None) -> None: ...
 
+    def get_product_type(self, sku: str) -> str | None:
+        """The platform's product type for the listing (Amazon needs it to push stock); None when it cannot say."""
+        ...
+
 
 class DemoAdapter:
     """Demo: no platform is called. Orders come from "Simulate an order"; pushes are only recorded."""
@@ -74,6 +78,9 @@ class DemoAdapter:
         return []
 
     def push_quantity(self, sku: str, quantity: int, *, product_type: str | None, external_id: str | None) -> None:
+        return None
+
+    def get_product_type(self, sku: str) -> str | None:
         return None
 
 

@@ -187,6 +187,9 @@ class FlipkartAdapter:
         return ExternalOrder(f"{order_id}/{item_id}"[:80], ordered_at, status, lines)
 
     # ---- stock --------------------------------------------------------------------------------------------------
+    def get_product_type(self, sku: str) -> str | None:
+        return None  # Flipkart pushes by FSN; it needs no product type
+
     def push_quantity(self, sku: str, quantity: int, *, product_type: str | None = None, external_id: str | None) -> None:
         fsn = (external_id or "").strip()
         if not fsn:

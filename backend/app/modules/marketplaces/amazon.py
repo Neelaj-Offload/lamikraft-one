@@ -12,6 +12,9 @@ Verified against the SP-API documentation and models on 2026-12-14:
   recipient data (PII) are never requested.
   -- https://developer-docs.amazon.com/sp-api/docs/orders-api-migration-guide,
      https://github.com/amzn/selling-partner-api-models/blob/main/models/orders-api-model/orders_2026-01-01.json
+- Product type: Listings Items 2021-08-01 ``getListingsItem`` (``GET /listings/2021-08-01/items/{sellerId}/{sku}``,
+  ``marketplaceIds``, ``includedData=summaries``; ``summaries[].productType`` for the marketplace). A listing whose
+  product type is not stored is read once before its first live push.
 - Stock: Listings Items 2021-08-01 ``patchListingsItem`` on ``/attributes/fulfillment_availability``; a 200 answer
   can still carry ``status: INVALID`` with ``issues``, which is reported as an error.
 - Settlements: ``GET_V2_SETTLEMENT_REPORT_DATA_FLAT_FILE_V2`` cannot be requested or scheduled (Amazon generates it);
@@ -50,6 +53,14 @@ MAX_ORDER_PAGES = 50
 MAX_REPORT_PAGES = 20
 MAX_REPORT_BYTES = 50 * 1024 * 1024
 _WAITING = frozenset({"PENDING", "PENDING_AVAILABILITY"})
+
+
+class AmazonHTTPError(AdapterError):
+    """Amazon answered with an error status (kept so a caller can tell "not found" from a failure)."""
+
+    def __init__(self, message: str, status_code: int) -> None:
+        super().__init__(message)
+        self.status_code = status_code
 
 
 @dataclass(frozen=True)
@@ -122,7 +133,7 @@ class AmazonAdapter:
                 continue
             if response.status_code >= 400:
                 detail = self._safe(base.error_detail(response))
-                raise AdapterError(f"Amazon {label} failed ({response.status_code}) {detail}".strip())
+                raise AmazonHTTPError(f"Amazon {label} failed ({response.status_code}) {detail}".strip(), response.status_code)
             return response.json() if response.content else {}
         raise AssertionError("unreachable")  # pragma: no cover
 
@@ -164,6 +175,21 @@ class AmazonAdapter:
             if sku and quantity > 0:
                 lines.append(ExternalLine(sku=sku, quantity=quantity))
         return ExternalOrder(str(order["orderId"]), ordered_at, "cancelled" if status == "CANCELLED" else "open", tuple(lines))
+
+    # ---- product type -------------------------------------------------------------------------------------------
+    def get_product_type(self, sku: str) -> str | None:
+        """The listing's Amazon product type (``summaries[].productType``); None when Amazon has none for it."""
+        path = f"/listings/2021-08-01/items/{quote(self._seller, safe='')}/{quote(sku, safe='')}"
+        try:
+            body = self._request("GET", path, params={"marketplaceIds": self._marketplace, "includedData": "summaries"})
+        except AmazonHTTPError as exc:
+            if exc.status_code == 404:
+                return None  # Amazon does not know the SKU: the push is skipped with its reason
+            raise
+        summaries = [s for s in body.get("summaries") or [] if isinstance(s, dict)]
+        mine = [s for s in summaries if s.get("marketplaceId") in (None, self._marketplace)] or summaries
+        value = str((mine[0] if mine else {}).get("productType") or "").strip()
+        return value or None
 
     # ---- stock --------------------------------------------------------------------------------------------------
     def push_quantity(self, sku: str, quantity: int, *, product_type: str | None, external_id: str | None = None) -> None:

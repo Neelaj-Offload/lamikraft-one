@@ -4,17 +4,21 @@ Free quantity for a channel = ONLINE on hand (cartons blocked for the marketplac
 the channel's warehouse; sample and exhibition stock never count. An imported order moves stock to the company
 customer location in one posting (source ``marketplace_order``), exactly once per external order, taking the ONLINE
 stock first and then the inventory (STOCK). An order whose SKU is not mapped, or whose free stock is short, is kept as
-``needs_attention`` with the reason. The sync then pushes the free quantity of every push-enabled listing through the
+``needs_attention`` with the reason. A set (catalogue ``item_class = 'set'``) is built from its parts: its free quantity
+is the minimum over its parts of floor(free(part) / quantity per set), and an order line for a set posts its parts
+(ONLINE first per part; a short part holds the order naming the set SKU and the part). The sync then pushes the free
+quantity of every push-enabled listing through the
 channel's low-stock rules: below ``pause_below`` it sends 0 (``paused_low_stock``), below ``flag_below`` it sends the
 quantity and flags ``low_stock``, otherwise ``ok``.
-Specs: docs/superpowers/specs/2026-11-25-marketplace-sync-design.md, 2026-12-12-december-scope-design.md (L2)
+Specs: docs/superpowers/specs/2026-11-25-marketplace-sync-design.md, 2026-12-12-december-scope-design.md (L2),
+2026-12-14-marketplace-catalogue-go-live-design.md (2. Marketplace sync understands sets)
 """
 
 from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from decimal import Decimal
+from decimal import ROUND_FLOOR, Decimal
 from typing import Annotated, Any, Literal
 
 import httpx
@@ -26,6 +30,7 @@ from app.core.db.base import new_id
 from app.core.errors import AppError, Conflict, NotFound, ValidationFailed
 from app.core.http.capabilities import Capability
 from app.core.money import DecimalStr
+from app.modules.catalogue import service as catalogue
 from app.modules.catalogue.models import Product
 from app.modules.inventory.enums import LocationType
 from app.modules.inventory.locations import company_location, default_location
@@ -112,7 +117,7 @@ class ListingRead(BaseModel):
     product_type: str | None
     push_stock: bool
     is_active: bool
-    #: ONLINE on hand + inventory available in the channel warehouse
+    #: ONLINE on hand + inventory available in the channel warehouse; for a set, the whole sets its parts allow
     free_quantity: str
     #: the part of the free quantity that is ONLINE stock
     online_quantity: str
@@ -206,8 +211,8 @@ def push_blocker(kind: str, ln: MarketplaceListing) -> str | None:
     """Why a listing's stock cannot be sent to the platform in Live mode (shown on the listing, never silent)."""
     if kind == "flipkart" and not (ln.external_id or "").strip():
         return "Add the Flipkart FSN to send stock"
-    if kind == "amazon" and not (ln.product_type or "").strip():
-        return "Add the Amazon product type to send stock"
+    # an Amazon listing without a product type is not blocked: the first live sync reads it from Amazon
+    # (getListingsItem) and keeps it; if Amazon cannot say, the push error shows on the row
     return None
 
 
@@ -261,9 +266,25 @@ def _online(uow: UnitOfWork, product_id: uuid.UUID, warehouse_id: uuid.UUID) -> 
     return max(Decimal(value or 0), Decimal(0))
 
 
-def _free(uow: UnitOfWork, product_id: uuid.UUID, warehouse_id: uuid.UUID) -> Decimal:
-    """What a channel may sell: ONLINE on hand + inventory available in the channel's warehouse."""
+def _stock_free(uow: UnitOfWork, product_id: uuid.UUID, warehouse_id: uuid.UUID) -> Decimal:
+    """What a channel may sell of a stocked product: ONLINE on hand + inventory available in the warehouse."""
     return _online(uow, product_id, warehouse_id) + _available(uow, product_id, warehouse_id)
+
+
+def _set_free(uow: UnitOfWork, parts: list[tuple[uuid.UUID, Decimal]], warehouse_id: uuid.UUID) -> Decimal:
+    """How many whole sets the parts allow: the minimum over the parts of floor(free(part) / quantity per set)."""
+    if not parts:
+        return Decimal(0)
+    whole = min((_stock_free(uow, pid, warehouse_id) / qty).to_integral_value(rounding=ROUND_FLOOR) for pid, qty in parts)
+    return max(whole, Decimal(0))
+
+
+def _free(uow: UnitOfWork, product_id: uuid.UUID, warehouse_id: uuid.UUID) -> Decimal:
+    """What a channel may sell: for a set, what its parts allow; else ONLINE on hand + inventory available."""
+    parts = catalogue.set_components(uow, [product_id]).get(product_id)
+    if parts is not None:
+        return _set_free(uow, parts, warehouse_id)
+    return _stock_free(uow, product_id, warehouse_id)
 
 
 def stock_state(free: Decimal, flag_below: Decimal, pause_below: Decimal) -> tuple[StockState, Decimal]:
@@ -307,10 +328,12 @@ def _listing_read(uow: UnitOfWork, ln: MarketplaceListing, warehouse_id: uuid.UU
                   kind: str = "") -> ListingRead:
     key, name = products.get(ln.product_id, ("", ""))
     online = _online(uow, ln.product_id, warehouse_id)
+    parts = catalogue.set_components(uow, [ln.product_id]).get(ln.product_id)
+    free = _set_free(uow, parts, warehouse_id) if parts is not None else online + _available(uow, ln.product_id, warehouse_id)
     return ListingRead(
         id=ln.id, channel_id=ln.channel_id, product_id=ln.product_id, product_key=key, product_name=name,
         channel_sku=ln.channel_sku, external_id=ln.external_id, product_type=ln.product_type, push_stock=ln.push_stock,
-        is_active=ln.is_active, free_quantity=_fmt(online + _available(uow, ln.product_id, warehouse_id)),
+        is_active=ln.is_active, free_quantity=_fmt(free),
         online_quantity=_fmt(online), stock_state=ln.stock_state,  # type: ignore[arg-type]
         last_pushed_qty=_fmt(ln.last_pushed_qty) if ln.last_pushed_qty is not None else None,
         last_pushed_at=ln.last_pushed_at, last_push_error=ln.last_push_error, push_blocker=push_blocker(kind, ln),
@@ -448,19 +471,34 @@ def import_order(uow: UnitOfWork, ch: MarketplaceChannel, order: ExternalOrder, 
                            external_order_id=order.external_order_id, ordered_at=order.ordered_at, status="needs_attention",
                            lines=lines, is_demo=demo)
     problems: list[str] = []
+    sets: dict[uuid.UUID, list[tuple[uuid.UUID, Decimal]]] = {}
+    wanted: dict[uuid.UUID, Decimal] = {}
     if order.status == "cancelled":
         row.status = "cancelled"
     else:
         unmapped = [line.sku for line in order.lines if line.sku not in skus]
         if unmapped:
             problems.append("SKU not mapped to a product: " + ", ".join(unmapped))
-        wanted: dict[uuid.UUID, Decimal] = {}
+        # a set line takes its parts: the wanted quantity is aggregated per part across the order's lines
+        sets = catalogue.set_components(uow, {skus[line.sku].product_id for line in order.lines if line.sku in skus})
+        part_keys = dict(uow.session.execute(select(Product.id, Product.product_key).where(
+            Product.id.in_({pid for parts in sets.values() for pid, _q in parts}))).all()) if sets else {}
         for line in order.lines:
-            if line.sku in skus:
-                pid = skus[line.sku].product_id
+            if line.sku not in skus:
+                continue
+            pid = skus[line.sku].product_id
+            if pid not in sets:
                 wanted[pid] = wanted.get(pid, Decimal(0)) + line.quantity
-                if _free(uow, pid, ch.warehouse_id) < wanted[pid]:
+                if _stock_free(uow, pid, ch.warehouse_id) < wanted[pid]:
                     problems.append(f"Not enough free stock for {line.sku} in the channel warehouse")
+                continue
+            if not sets[pid]:
+                problems.append(f"The set {line.sku} has no parts in the catalogue")
+            for part, per_set in sets[pid]:
+                wanted[part] = wanted.get(part, Decimal(0)) + line.quantity * per_set
+                if _stock_free(uow, part, ch.warehouse_id) < wanted[part]:
+                    problems.append(f"Not enough free stock for {line.sku}: part {part_keys.get(part, part)} "
+                                    "in the channel warehouse")
         if not order.lines:
             problems.append("The order has no items")
     uow.add(row)
@@ -469,24 +507,33 @@ def import_order(uow: UnitOfWork, ch: MarketplaceChannel, order: ExternalOrder, 
         source = default_location(uow, ch.warehouse_id)
         online = _online_location(uow, ch.warehouse_id)
         customer = company_location(uow, LocationType.CUSTOMER)
+        stocked = set(wanted)
         units = dict(uow.session.execute(select(Product.id, func.coalesce(Product.stock_uom_code, Product.unit_of_sale, "pcs"))
-                                         .where(Product.id.in_([skus[line.sku].product_id for line in order.lines]))).all())
-        # ONLINE stock first, then the inventory: one posting, a line per (order line, source location)
-        online_left = {pid: _online(uow, pid, ch.warehouse_id) if online else Decimal(0)
-                       for pid in {skus[line.sku].product_id for line in order.lines}}
+                                         .where(Product.id.in_(stocked))).all())
+        # ONLINE stock first, then the inventory: one posting, a line per (order line or part, source location)
+        online_left = {pid: _online(uow, pid, ch.warehouse_id) if online else Decimal(0) for pid in stocked}
         posting_lines: list[PostingLine] = []
-        for line, stored in zip(order.lines, lines, strict=True):
-            pid = skus[line.sku].product_id
-            from_online = min(online_left[pid], line.quantity)
+
+        def take(pid: uuid.UUID, quantity: Decimal) -> Decimal:
+            from_online = min(online_left[pid], quantity)
             online_left[pid] -= from_online
-            stored["from_online"] = _fmt(from_online)
             uom = units.get(pid) or "pcs"
             if from_online > 0 and online is not None:
                 posting_lines.append(PostingLine(product_id=pid, quantity=from_online, uom_code=uom,
                                                  from_location_id=online.id, to_location_id=customer.id))
-            if line.quantity - from_online > 0:
-                posting_lines.append(PostingLine(product_id=pid, quantity=line.quantity - from_online, uom_code=uom,
+            if quantity - from_online > 0:
+                posting_lines.append(PostingLine(product_id=pid, quantity=quantity - from_online, uom_code=uom,
                                                  from_location_id=source.id, to_location_id=customer.id))
+            return from_online
+
+        for line, stored in zip(order.lines, lines, strict=True):
+            pid = skus[line.sku].product_id
+            if pid in sets:
+                stored["parts"] = [{"product_id": str(part), "quantity": _fmt(line.quantity * per_set),
+                                    "from_online": _fmt(take(part, line.quantity * per_set))}
+                                   for part, per_set in sets[pid]]
+            else:
+                stored["from_online"] = _fmt(take(pid, line.quantity))
         try:
             receipt = post_movement(uow, PostingRequest(
                 source_type=SOURCE, source_id=row.id, purpose="dispatch",
@@ -542,6 +589,17 @@ def sync_channel(uow: UnitOfWork, channel_id: uuid.UUID, *, client: httpx.Client
             state, quantity = stock_state(_free(uow, ln.product_id, ch.warehouse_id), Decimal(ch.flag_below),
                                           Decimal(ch.pause_below))
             ln.stock_state = state
+            if ch.mode == "live" and ch.kind == "amazon" and not (ln.product_type or "").strip():
+                # a live Amazon push needs the product type: read it from Amazon once and keep it on the listing
+                try:
+                    found = adapter.get_product_type(ln.channel_sku)
+                except AdapterError as exc:
+                    ln.last_push_error = str(exc)[:500]
+                    summary.push_errors.append(f"{ln.channel_sku}: {exc}")
+                    continue
+                if found:
+                    ln.product_type = found[:80]
+                    ln.updated_at = uow.now()
             try:
                 adapter.push_quantity(ln.channel_sku, int(quantity), product_type=ln.product_type, external_id=ln.external_id)
                 ln.last_pushed_qty, ln.last_pushed_at, ln.last_push_error = quantity, uow.now(), None
