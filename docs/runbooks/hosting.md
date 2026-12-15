@@ -47,8 +47,10 @@ browser ──https──> Vercel project lamikraft-one (bom1), one deployment, 
 - `apps/one/next.config.ts` serves images unoptimized when `VERCEL=1`: a Next.js service of a multi-service
   deployment has no `/_next/image` optimizer.
 - Deploy: `vercel deploy --prod` from a clean `git archive HEAD` export, so `.env` never leaves the machine. The api
-  container does not migrate on start (the command in `vercel.json` skips `start.sh`): run `lk db migrate` against
-  the pooler before deploying a revision that adds a migration.
+  container runs `backend/start.sh` (Vercel ignores `command` for a service; only daemons honour it), which starts
+  one uvicorn process and does not migrate unless `LK_MIGRATE_ON_START=1`: run `lk db migrate` against the pooler
+  before deploying a revision that adds a migration. A new api container must accept connections within ~25 s;
+  migrating on start plus two uvicorn processes took 24–26 s and failed requests on 2026-12-15.
 - Free-tier limits: Vercel Hobby includes 420 GB-hours of daemon memory a month and the smallest daemon is 1 GiB, so
   the worker runs out after about 17 days (scale it with `vercel daemons scale worker bom1=0|1`); Supabase pauses a
   free project after a week without traffic. Moving to paid Railway or Vercel Pro removes both.
@@ -80,7 +82,7 @@ pushes `main` (AGENTS.md rule 1 is lifted only for this, on the owner's explicit
 
 1. New project → **Postgres** (Singapore). Note `PGHOST`, `PGPORT`, `PGUSER` (superuser), `PGPASSWORD`.
 2. **Bucket** (or Cloudflare R2): note endpoint, bucket name, access key id and secret.
-3. Service **api** from the repo, root directory `backend`, Dockerfile build, `LK_PROCESS=api`, public domain on.
+3. Service **api** from the repo, root directory `backend`, Dockerfile build, `LK_PROCESS=api`, `LK_MIGRATE_ON_START=1`, public domain on.
 4. Service **worker** from the same repo and root, `LK_PROCESS=worker`, no public domain.
 
 Shared variables for both services (Railway "shared variables"):

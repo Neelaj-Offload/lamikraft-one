@@ -14,12 +14,7 @@
     "api": {
       "runtime": "container",
       "root": "backend",
-      "entrypoint": "Dockerfile",
-      "command": [
-        "sh",
-        "-c",
-        "exec python -m uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips '*' --workers 1"
-      ]
+      "entrypoint": "Dockerfile"
     }
   },
   "daemons": {
