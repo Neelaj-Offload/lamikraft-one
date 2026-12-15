@@ -799,3 +799,12 @@ Smart App Control now also blocks `uharfbuzz` (`_harfbuzz` DLL), so any test tha
 host; integration tests run in the Linux container above against `lk-postgres` (owner's setting; not changed).
 Docker Desktop crashed on its stale `dockerInference` socket again on 2026-12-15; fixed by setting the socket folders
 aside (never a factory reset).
+
+**Release (2026-12-15):** `main` at the commits above deployed to production (`lamikraft-36yl7bj5n…`, aliased to
+https://lamikraft-one.vercel.app; `GET /api/v1/health/ready` → database, migrations, worker `ok`); hosted database
+migrated 0039 → 0040. The hosted company had no units of measure (it was provisioned without the demo seed), so the
+import now runs `ensure_default_uoms` first. **Still to do:** apply `lk import marketplace-catalogue` to the hosted
+company (`--company lamikraft --warehouse KOL`). The first attempt never connected: from the build machine the
+Supabase pooler (5432 and 6543) stopped accepting connections that afternoon while HTTPS worked; nothing was written.
+Then a second person approves the opening batch, and a manager turns Amazon and Flipkart Live from Settings ›
+Integrations once the API keys are in Vercel.
