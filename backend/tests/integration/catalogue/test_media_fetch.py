@@ -1,0 +1,99 @@
+"""Image links queued by the marketplace catalogue import and fetched by the worker (media_fetch.py)."""
+
+from __future__ import annotations
+
+import httpx
+import pytest
+from sqlalchemy import select
+
+from app.modules.catalogue import media_fetch
+from app.modules.catalogue.models import ProductMedia
+from app.modules.tasks.models import Task
+from app.platform.authz.context import ActorContext
+from app.platform.uow import UnitOfWork
+from app.seed.world import keys
+from tests.integration.catalogue.world import World
+from tests.support import drain
+from tests.unit.files.test_sniff import PDF, image_bytes
+
+pytestmark = [pytest.mark.db, pytest.mark.usefixtures("media_storage")]
+
+PRIYA = keys.USERS.PRIYA
+SITE = "https://api.lamikraft.com/uploads"
+PNG_A = image_bytes("PNG", (8, 6))
+PNG_B = image_bytes("PNG", (9, 6))
+
+
+def _worker(world: World) -> ActorContext:
+    return ActorContext.system(world.company_id, reason=media_fetch.JOB)
+
+
+def _client(routes: dict[str, httpx.Response | Exception]) -> httpx.Client:
+    def handler(request: httpx.Request) -> httpx.Response:
+        answer = routes[str(request.url)]
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    return httpx.Client(transport=httpx.MockTransport(handler))
+
+
+def _rows(world: World, product: str) -> list[ProductMedia]:
+    with UnitOfWork(world.actor(PRIYA)) as uow:
+        rows = list(uow.session.scalars(select(ProductMedia).where(
+            ProductMedia.product_id == world.ref(product)).order_by(ProductMedia.sort_order)))
+        for r in rows:
+            uow.session.expunge(r)
+    return rows
+
+
+def test_queued_links_are_fetched_stored_and_the_first_becomes_primary(world: World) -> None:
+    with UnitOfWork(world.actor(PRIYA)) as uow:
+        queued = media_fetch.queue_url_images(uow, world.ref("OAK_TRAY"), [
+            f"{SITE}/a.png", f"{SITE}/b.png", f"{SITE}/a.png",          # the repeat is skipped
+            "http://api.lamikraft.com/uploads/plain.png",                # not https: never queued
+            "https://example.com/elsewhere.png",                         # not an allowed host: never queued
+        ])
+    assert queued == 2
+    with UnitOfWork(world.actor(PRIYA)) as uow:  # a second import queues nothing new
+        assert media_fetch.queue_url_images(uow, world.ref("OAK_TRAY"), [f"{SITE}/a.png"]) == 0
+
+    client = _client({f"{SITE}/a.png": httpx.Response(200, content=PNG_A),
+                      f"{SITE}/b.png": httpx.Response(200, content=PNG_B)})
+    with UnitOfWork(_worker(world)) as uow:
+        summary = media_fetch.fetch_pending(uow, client=client)
+    drain()
+    assert (summary.stored, summary.failed) == (2, 0)
+    rows = _rows(world, "OAK_TRAY")
+    fetched = [r for r in rows if r.source_kind == "import_url"]
+    assert [r.ingest_status for r in fetched] == ["stored", "stored"]
+    assert all(r.file_id is not None and r.content_type == "image/png" for r in fetched)
+    assert sum(r.is_primary for r in rows if r.deleted_at is None) == 1
+    # a bulk load is not news: no "Catalogue changed" item for the fetched photos
+    with UnitOfWork(world.actor(PRIYA)) as uow:
+        assert not list(uow.session.scalars(select(Task).where(Task.kind == "catalogue_notice",
+                                                               Task.primary_ref_id == world.ref("OAK_TRAY"))))
+
+
+def test_a_missing_or_non_image_link_fails_with_the_reason(world: World) -> None:
+    with UnitOfWork(world.actor(PRIYA)) as uow:
+        media_fetch.queue_url_images(uow, world.ref("OAK_TRAY"), [f"{SITE}/gone.png", f"{SITE}/doc.png"])
+    client = _client({f"{SITE}/gone.png": httpx.Response(404), f"{SITE}/doc.png": httpx.Response(200, content=PDF)})
+    with UnitOfWork(_worker(world)) as uow:
+        summary = media_fetch.fetch_pending(uow, client=client)
+    assert (summary.stored, summary.failed) == (0, 2)
+    failed = {r.source_path: r for r in _rows(world, "OAK_TRAY") if r.source_kind == "import_url"}
+    assert failed[f"{SITE}/gone.png"].ingest_status == "failed" and "404" in (failed[f"{SITE}/gone.png"].ingest_error or "")
+    assert failed[f"{SITE}/doc.png"].ingest_status == "failed" and failed[f"{SITE}/doc.png"].file_id is None
+
+
+def test_a_network_error_leaves_the_link_pending_for_the_next_run(world: World) -> None:
+    with UnitOfWork(world.actor(PRIYA)) as uow:
+        media_fetch.queue_url_images(uow, world.ref("OAK_TRAY"), [f"{SITE}/later.png"])
+    down = _client({f"{SITE}/later.png": httpx.ConnectError("name resolution failed")})
+    with UnitOfWork(_worker(world)) as uow:
+        assert media_fetch.fetch_pending(uow, client=down).retry == 1
+    assert [r.ingest_status for r in _rows(world, "OAK_TRAY") if r.source_kind == "import_url"] == ["pending"]
+    up = _client({f"{SITE}/later.png": httpx.Response(200, content=PNG_A)})
+    with UnitOfWork(_worker(world)) as uow:
+        assert media_fetch.fetch_pending(uow, client=up).stored == 1

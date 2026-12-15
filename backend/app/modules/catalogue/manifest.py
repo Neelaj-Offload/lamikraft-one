@@ -10,6 +10,7 @@ from typing import Any
 from app.modules.catalogue.policies import POLICIES
 from app.modules.catalogue.search import PRODUCT_SEARCH
 from app.modules.catalogue.tools import TOOLS
+from app.platform.jobs.defs import JobDef, ScheduleDef
 from app.platform.manifest import ModuleManifest
 from app.seed.context import SeedContext, SeedDef
 
@@ -24,6 +25,23 @@ def _seed(ctx: SeedContext) -> None:
     from app.seed.world.catalogue import seed_catalogue
 
     seed_catalogue(ctx)
+
+
+def _fetch_images_job(ctx: Any, payload: dict[str, Any]) -> dict[str, Any]:
+    """Every 2 minutes: fetch a batch of queued image links for each active company (media_fetch.py)."""
+    from sqlalchemy import select
+
+    from app.modules.catalogue.media_fetch import JOB, fetch_pending
+    from app.platform.authz.context import ActorContext
+    from app.platform.org.models import Company
+    from app.platform.uow import UnitOfWork
+
+    stored = failed = 0
+    for company_id in list(ctx.uow.session.scalars(select(Company.id).where(Company.status == "active"))):
+        with UnitOfWork(ActorContext.system(company_id, reason=JOB)) as uow:
+            summary = fetch_pending(uow)
+        stored, failed = stored + summary.stored, failed + summary.failed
+    return {"stored": stored, "failed": failed}
 
 
 def _on_load() -> None:
@@ -47,4 +65,7 @@ MANIFEST = ModuleManifest(
     tools=list(TOOLS),
     seeds=[SeedDef(name="catalogue.world", order=30, run=_seed, slice_no=1)],
     on_load=_on_load,
+    jobs=[JobDef("catalogue.fetch_url_images", _fetch_images_job, queue="default", max_attempts=2)],
+    schedules=[ScheduleDef("catalogue.fetch_url_images", "catalogue.fetch_url_images", "interval",
+                           interval_seconds=120)],
 )
