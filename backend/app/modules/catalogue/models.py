@@ -13,6 +13,7 @@ from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import (
+    CHAR,
     Boolean,
     CheckConstraint,
     DateTime,
@@ -20,6 +21,7 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     Integer,
+    LargeBinary,
     Numeric,
     String,
     Text,
@@ -207,6 +209,26 @@ class ProductComponent(IdMixin, TenantMixin, TimestampMixin, Base):
         CheckConstraint("quantity > 0", name="quantity_positive"),
         CheckConstraint("set_product_id <> component_product_id", name="not_itself"),
         Index("ix_catalogue_product_component_component", "company_id", "component_product_id"),
+    )
+
+
+class MediaInbox(IdMixin, TenantMixin, TimestampMixin, Base):
+    """Picture bytes that came inside a spreadsheet, waiting for the worker to store and attach them (0041)."""
+
+    __tablename__ = "catalogue_media_inbox"
+
+    #: the products the picture goes to (a missing or archived one is skipped when filing)
+    product_ids: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(Uuid(as_uuid=True)), nullable=False)
+    file_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    sha256: Mapped[str] = mapped_column(CHAR(64), nullable=False)
+    content: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    alt_text: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    error: Mapped[str | None] = mapped_column(String(500), nullable=True)
+
+    __table_args__ = (
+        UniqueConstraint("company_id", "sha256", name="uq_catalogue_media_inbox_content"),
+        CheckConstraint("octet_length(content) <= 15728640", name="content_size"),
     )
 
 

@@ -109,3 +109,38 @@ def test_no_transaction_is_open_while_an_image_downloads(world: World) -> None:
 
     summary = media_fetch.fetch_company(world.company_id, client=httpx.Client(transport=httpx.MockTransport(handler)))
     assert summary.stored == 1 and seen == [0]
+
+
+def test_a_picture_from_a_spreadsheet_is_stored_once_and_attached_to_each_product(world: World) -> None:
+    from app.modules.catalogue.models import MediaInbox
+
+    oak, other = world.ref("OAK_TRAY"), next(iter(
+        pid for key, pid in world.ctx.refs.items() if key != "OAK_TRAY" and _is_product(world, pid)))
+    with UnitOfWork(world.actor(PRIYA)) as uow:
+        assert media_fetch.queue_image_bytes(uow, [oak, other], PNG_A, file_name="CB02 892.png") == 2
+        assert media_fetch.queue_image_bytes(uow, [oak], PNG_A, file_name="CB02 892.png") == 0  # already waiting
+        assert media_fetch.queue_image_bytes(uow, [oak], PDF, file_name="not a picture.png") == 1
+    summary = media_fetch.file_inbox(world.company_id)
+    assert (summary.stored, summary.failed) == (2, 1)
+    stored = {pid: [r for r in _rows_of(world, pid) if r.source_kind == "import_file"] for pid in (oak, other)}
+    assert all(len(rows) == 1 and rows[0].ingest_status == "stored" for rows in stored.values())
+    assert stored[oak][0].file_id == stored[other][0].file_id                     # one file, two products
+    with UnitOfWork(world.actor(PRIYA)) as uow:
+        left = list(uow.session.scalars(select(MediaInbox)))
+        assert [r.file_name for r in left] == ["not a picture.png"] and left[0].error   # refused, reason kept
+        assert media_fetch.queue_image_bytes(uow, [oak], PNG_A, file_name="again.png") == 0  # already attached
+
+
+def _is_product(world: World, pid: object) -> bool:
+    from app.modules.catalogue.models import Product
+
+    with UnitOfWork(world.actor(PRIYA)) as uow:
+        return uow.session.get(Product, pid) is not None
+
+
+def _rows_of(world: World, product_id: object) -> list[ProductMedia]:
+    with UnitOfWork(world.actor(PRIYA)) as uow:
+        rows = list(uow.session.scalars(select(ProductMedia).where(ProductMedia.product_id == product_id)))
+        for r in rows:
+            uow.session.expunge(r)
+    return rows

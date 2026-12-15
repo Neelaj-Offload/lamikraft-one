@@ -14,6 +14,10 @@ ends idle transactions):
 
 A network error puts the link back to ``pending`` and ends the run, so the next run retries it. Events carry
 ``origin = "import"``, so a bulk load raises no "Catalogue changed" notices.
+
+Pictures that come *inside* a spreadsheet (the catalogue workbook's embedded product pictures) have no link: the
+import puts their bytes in ``catalogue_media_inbox`` (``queue_image_bytes``) and the same job files them
+(``file_inbox``), one short transaction each, because only the server may write to the file store.
 """
 
 from __future__ import annotations
@@ -29,7 +33,7 @@ from sqlalchemy import exists, func, or_, select
 
 from app.core.errors import AppError
 from app.modules.catalogue import events as ev
-from app.modules.catalogue.models import ProductMedia
+from app.modules.catalogue.models import MediaInbox, ProductMedia
 from app.platform.authz.context import ActorContext
 from app.platform.uow import UnitOfWork
 
@@ -40,6 +44,8 @@ MAX_BYTES = 15 * 1024 * 1024
 BATCH = 8
 TIMEOUT_SECONDS = 12
 RECLAIM_AFTER = timedelta(minutes=10)
+#: embedded pictures filed per company and run (no network involved)
+INBOX_BATCH = 25
 #: marks a pending link a run is fetching right now
 CLAIMED = "fetching"
 
@@ -202,3 +208,96 @@ def pending_count(uow: UnitOfWork) -> int:
     return int(uow.session.scalar(select(func.count()).select_from(M).where(
         M.company_id == uow.actor.company_id, M.ingest_status == "pending",
         M.deleted_at.is_(None))) or 0)
+
+
+# ---- pictures that came inside a spreadsheet ---------------------------------------------------------------------
+def queue_image_bytes(uow: UnitOfWork, product_ids: Iterable[uuid.UUID], data: bytes, *, file_name: str,
+                      alt_text: str | None = None, sort_order: int = 0) -> int:
+    """Put picture bytes in the inbox for the worker to store and attach to ``product_ids``. The same bytes are kept
+    once; products that already have them are left out. Returns how many products were added. Requires
+    ``catalogue.media.manage``."""
+    import hashlib
+
+    from app.platform.files.models import FileObject
+
+    uow.actor.require("catalogue.media.manage")
+    if len(data) > MAX_BYTES:
+        return 0
+    sha = hashlib.sha256(data).hexdigest()
+    wanted = list(dict.fromkeys(product_ids))
+    attached = set(uow.session.scalars(select(M.product_id).join(FileObject, FileObject.id == M.file_id).where(
+        M.product_id.in_(wanted), M.deleted_at.is_(None), FileObject.sha256 == sha)))
+    row = uow.session.scalars(select(MediaInbox).where(MediaInbox.company_id == uow.actor.company_id,
+                                                       MediaInbox.sha256 == sha).with_for_update()).first()
+    waiting = set(row.product_ids) if row is not None else set()
+    new = [pid for pid in wanted if pid not in attached and pid not in waiting]
+    if not new:
+        return 0
+    now = uow.now()
+    if row is None:
+        uow.add(MediaInbox(id=uuid.uuid7(), company_id=uow.actor.company_id, product_ids=new, file_name=file_name[:255],
+                           sha256=sha, content=data, alt_text=alt_text, sort_order=sort_order, created_at=now,
+                           updated_at=now))
+    else:
+        row.product_ids, row.updated_at, row.error = [*row.product_ids, *new], now, None
+    uow.flush()
+    return len(new)
+
+
+def file_inbox(company_id: uuid.UUID, *, limit: int = INBOX_BATCH) -> FetchSummary:
+    """Store up to ``limit`` inbox pictures of one company and attach each to its products (one short transaction
+    per picture). ``stored`` counts product attachments."""
+    from app.modules.catalogue.models import Product
+    from app.platform.files import service as files
+    from app.platform.files.models import FilePurpose
+
+    summary = FetchSummary()
+    with UnitOfWork(_actor(company_id)) as uow:
+        ids = list(uow.session.scalars(select(MediaInbox.id).where(
+            MediaInbox.company_id == company_id, MediaInbox.error.is_(None))
+            .order_by(MediaInbox.sort_order, MediaInbox.created_at).limit(limit)))
+    for inbox_id in ids:
+        with UnitOfWork(_actor(company_id)) as uow:
+            item = uow.session.scalars(select(MediaInbox).where(MediaInbox.id == inbox_id)
+                                       .with_for_update(skip_locked=True)).first()
+            if item is None or item.error is not None:
+                continue
+            created: list[ProductMedia] = []
+            try:
+                with uow.session.begin_nested():
+                    stored = files.store_generated(uow, item.content, filename=item.file_name,
+                                                   purpose=FilePurpose.IMAGE)
+                    live = set(uow.session.scalars(select(Product.id).where(
+                        Product.id.in_(item.product_ids), Product.archived_at.is_(None))))
+                    has_file = set(uow.session.scalars(select(M.product_id).where(
+                        M.product_id.in_(live), M.file_id == stored.id, M.deleted_at.is_(None))))
+                    has_primary = set(uow.session.scalars(select(M.product_id).where(
+                        M.product_id.in_(live), M.is_primary.is_(True), M.deleted_at.is_(None))))
+                    for pid in item.product_ids:
+                        if pid not in live or pid in has_file:
+                            continue
+                        media = ProductMedia(
+                            id=uuid.uuid7(), company_id=company_id, product_id=pid, media_type="image",
+                            file_id=stored.id, file_name=item.file_name, original_filename=item.file_name,
+                            content_type=stored.content_type, size_bytes=int(stored.size_bytes),
+                            alt_text=item.alt_text, is_primary=pid not in has_primary, sort_order=item.sort_order,
+                            source_kind="import_file", ingest_status="stored", uploaded_by=None,
+                            uploaded_at=uow.now())
+                        uow.add(media)
+                        created.append(media)
+                        has_file.add(pid)
+                    uow.session.delete(item)
+                    uow.flush()
+            except (ValueError, AppError) as exc:
+                item.error = (getattr(exc, "detail", None) or str(exc) or type(exc).__name__)[:500]
+                item.updated_at = uow.now()
+                uow.flush()
+                summary.failed += 1
+                summary.errors.append(f"{item.file_name}: {item.error}")
+                continue
+            for media in created:
+                uow.emit(ev.MEDIA_UPLOADED, aggregate_id=media.id, aggregate_version=media.version,
+                         payload=ev.payload(ev.MediaPayload(media_id=media.id, product_id=media.product_id,
+                                                            media_type=media.media_type, origin="import")))
+            summary.stored += len(created)
+    return summary

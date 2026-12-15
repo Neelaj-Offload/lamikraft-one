@@ -35,15 +35,15 @@ def _fetch_images_job(ctx: Any, payload: dict[str, Any]) -> dict[str, Any]:
     from sqlalchemy import select
 
     from app.core.db.engine import session_factory
-    from app.modules.catalogue.media_fetch import fetch_company
+    from app.modules.catalogue.media_fetch import fetch_company, file_inbox
     from app.platform.org.models import Company
 
     with session_factory()() as s:
         companies = list(s.scalars(select(Company.id).where(Company.status == "active")))
     stored = failed = retry = 0
     for company_id in companies:
-        summary = fetch_company(company_id)
-        stored, failed, retry = stored + summary.stored, failed + summary.failed, retry + summary.retry
+        for summary in (file_inbox(company_id), fetch_company(company_id)):  # inbox first: no network involved
+            stored, failed, retry = stored + summary.stored, failed + summary.failed, retry + summary.retry
     return {"stored": stored, "failed": failed, "retry": retry}
 
 
