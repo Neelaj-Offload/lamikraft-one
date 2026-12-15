@@ -8,6 +8,7 @@ import { riseIndex } from "~/lib/motion";
 import { Page, PageHeader, PageSection } from "~/shell/page";
 import { QueryView } from "~/shell/states";
 import { Badge, Banner, DateText, EmptyState, GlassPanel, Icon, KeyValue, Skeleton, type IconName, type Tone } from "~/ui";
+import { MARKETPLACE_READ, MarketplacesSection } from "./marketplaces-section";
 import { ModeBadge } from "./mode-badge";
 
 const STATE: Record<IntegrationState, { label: string; tone: Tone }> = {
@@ -152,7 +153,10 @@ function IntegrationSummary() {
   );
 }
 
-/** Integrations: which connections to the outside world run live, and which are simulated. Read-only. */
+/**
+ * Integrations: which connections to the outside world run live, and which are simulated. Read-only, except the
+ * Marketplaces section, where those with `marketplaces.channel.manage` turn a channel Live (when its keys are set) or back to Demo.
+ */
 export function IntegrationsScreen() {
   const { permissionKeys } = useSession();
   return (
@@ -167,6 +171,7 @@ export function IntegrationsScreen() {
         screen, and a connection shows Live only after the server has verified it.
       </Banner>
       {permissionKeys.has("system.integration.read") ? <IntegrationTiles /> : <IntegrationSummary />}
+      {permissionKeys.has(MARKETPLACE_READ) ? <MarketplacesSection index={3} /> : null}
     </Page>
   );
 }
