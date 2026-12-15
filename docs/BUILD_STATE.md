@@ -859,3 +859,8 @@ at 12:15 UTC a cold start served its first request in ~14 s with no errors.
 **Opening stock released (2026-12-15 12:58 UTC):** on the owner's instruction, OB-2026-0001 was approved from the
 command line under the CLI actor, without the second-person approval (decision note says so). Kolkata now holds 81
 items, 1,327 pieces, matching the import. The authenticator step on `inventory.opening_batch.approve` is unchanged.
+
+**Amazon Live, first sync (2026-12-15 13:16 UTC):** Amazon India was switched to Live at 13:02 UTC. The first sync
+stopped at sign-in: "Amazon sign-in failed (401) Client authentication failed" (LWA `invalid_client`), so no orders were
+read and no stock was sent. The client secret supplied did not have the `amzn1.oa2-cs.v1.` shape (79 characters
+instead of 80); a current secret from Seller Central › Develop Apps is needed in `LK_AMAZON_LWA_CLIENT_SECRET`.
