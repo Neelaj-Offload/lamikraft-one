@@ -803,8 +803,8 @@ aside (never a factory reset).
 **Release (2026-12-15):** `main` at the commits above deployed to production (`lamikraft-36yl7bj5n…`, aliased to
 https://lamikraft-one.vercel.app; `GET /api/v1/health/ready` → database, migrations, worker `ok`); hosted database
 migrated 0039 → 0040. The hosted company had no units of measure (it was provisioned without the demo seed), so the
-import now runs `ensure_default_uoms` first. **Still to do:** apply `lk import marketplace-catalogue` to the hosted
-company (`--company lamikraft --warehouse KOL`). The first attempt never connected: from the build machine the
-Supabase pooler (5432 and 6543) stopped accepting connections that afternoon while HTTPS worked; nothing was written.
-Then a second person approves the opening batch, and a manager turns Amazon and Flipkart Live from Settings ›
-Integrations once the API keys are in Vercel.
+import now runs `ensure_default_uoms` first. The first hosted attempt never connected (the build machine's internet
+dropped); the second applied on 2026-12-15 12:41 IST: 15 units, 11 categories, 853 products (63 sets), 614 listings,
+opening batch **OB-2026-0001** (81 items, 1,327 pieces) submitted. **Still to do (owner):** a second person approves
+OB-2026-0001, and a manager turns Amazon and Flipkart Live from Settings › Integrations once the API keys are in
+Vercel.
