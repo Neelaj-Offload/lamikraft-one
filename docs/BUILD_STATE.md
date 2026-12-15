@@ -843,3 +843,15 @@ have no source picture in the files given.
 |---|---|
 | Unit + contract + catalogue + kernel (Linux) | 985 passed |
 | Local apply on `crown-demo`: 653 attachments filed, 552 products with a picture, one primary each; browser check | as expected |
+
+**Amazon keys (2026-12-15):** the owner added `LK_AMAZON_LWA_CLIENT_ID`, `LK_AMAZON_LWA_CLIENT_SECRET`,
+`LK_AMAZON_REFRESH_TOKEN` and `LK_AMAZON_SELLER_ID` to Vercel Production and the release was redeployed. Every channel
+is still in Demo: Live waits on the approval of opening batch OB-2026-0001 and a manager's switch in Settings ›
+Integrations. Neither the read-only connection test to Amazon nor the first live sync has run yet.
+
+**Incident 2026-12-15 ~11:50–12:15 UTC (17:20–17:45 IST), API:** sign-in and Today failed intermittently ("could not
+connect to $PORT=80"): a new API container took 24–26 s to accept connections against Vercel's ~25.5 s limit. Vercel
+ignores `command` for a service (only daemons honour it), so the API ran `start.sh`, which migrated and then started
+two uvicorn processes. `start.sh` now starts one process and migrates only with `LK_MIGRATE_ON_START=1` (migrations are
+run with `lk db migrate` before a deploy that adds one, as `docs/runbooks/hosting.md` already said). After the deploy
+at 12:15 UTC a cold start served its first request in ~14 s with no errors.
