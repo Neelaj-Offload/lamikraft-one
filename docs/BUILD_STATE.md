@@ -855,3 +855,7 @@ ignores `command` for a service (only daemons honour it), so the API ran `start.
 two uvicorn processes. `start.sh` now starts one process and migrates only with `LK_MIGRATE_ON_START=1` (migrations are
 run with `lk db migrate` before a deploy that adds one, as `docs/runbooks/hosting.md` already said). After the deploy
 at 12:15 UTC a cold start served its first request in ~14 s with no errors.
+
+**Opening stock released (2026-12-15 12:58 UTC):** on the owner's instruction, OB-2026-0001 was approved from the
+command line under the CLI actor, without the second-person approval (decision note says so). Kolkata now holds 81
+items, 1,327 pieces, matching the import. The authenticator step on `inventory.opening_batch.approve` is unchanged.
