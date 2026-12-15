@@ -106,6 +106,10 @@ def apply_plan(uow: Any, plan: Any, *, warehouse_code: str, digest: str) -> dict
                               "listings_created": 0, "listings_updated": 0, "listings_unchanged": 0,
                               "opening_lines": 0, "opening_batch": None, "problems": list(plan.problems)}
     cid = uow.actor.company_id
+    # a company provisioned without the demo seed has no units yet; opening lines need pcs (idempotent)
+    from app.platform.org.reference import ensure_default_uoms
+
+    report["units_created"] = ensure_default_uoms(uow)
     warehouse = uow.session.scalars(select(Warehouse).where(Warehouse.company_id == cid,
                                                             Warehouse.code == warehouse_code)).first()
     if warehouse is None:
@@ -281,6 +285,7 @@ def import_marketplace_catalogue(args: argparse.Namespace) -> int | None:
     out(f"plan: {len(plan.products)} products ({sum(p.item_class == 'set' for p in plan.products.values())} sets), "
         f"{len(plan.listings)} listings, opening stock for {len(plan.opening)} items "
         f"({sum(plan.opening.values())} pieces)")
+    out(f"units of measure created: {report['units_created']}")
     out(f"categories created: {', '.join(report['categories']) or 'none'}")
     out(f"products created: {report['products_created']}  already there: {report['products_existing']}  "
         f"sets given parts: {report['sets_updated']}")
