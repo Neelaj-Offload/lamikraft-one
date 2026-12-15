@@ -147,3 +147,21 @@ def test_website_variants_map_to_catalogue_products() -> None:
     ])
     assert [(ln.sku, ln.product_key) for ln in plan.listings] == [("CB02-3-892", "CB02-892-3")]
     assert any("SHAPE NO.4" in p for p in plan.problems)
+
+
+def test_images_come_from_the_website_variant_and_sets_take_one_per_part() -> None:
+    site = "https://api.lamikraft.com/uploads"
+    plan = build_plan(
+        MASTER, [_amazon("CB02-4_3-PhenolicNatural-SO2", "10")], [],
+        [{"psku": "CB02", "vsku": "CB02-4-PN", "colour": "Phenolic Natural", "name": "Chopping Board"},
+         {"psku": "CB02", "vsku": "CB02-3-PN", "colour": "Phenolic Natural", "name": "Chopping Board"}],
+        [{"vsku": "CB02-4-PN", "type": "Variant", "position": 2, "link": f"{site}/b.png", "on_server": "Found"},
+         {"vsku": "CB02-4-PN", "type": "Variant", "position": 1, "link": f"{site}/a.png", "on_server": "Found"},
+         {"vsku": "CB02-4-PN", "type": "Variant", "position": 3, "link": f"{site}/gone.png", "on_server": "Missing"},
+         {"vsku": "CB02-3-PN", "type": "Variant", "position": 1, "link": f"{site}/c.png", "on_server": "Found"},
+         {"vsku": None, "type": "Product main", "position": 1, "link": f"{site}/main.png", "on_server": "Found"}],
+    )
+    assert plan.images["CB02-PN-4"] == [f"{site}/a.png", f"{site}/b.png"]   # position order, missing ones left out
+    set_key = next(p.key for p in plan.products.values() if p.item_class == "set")
+    assert sorted(plan.images[set_key]) == [f"{site}/a.png", f"{site}/c.png"]  # first photo of each part
+    assert "CB02-892-4" not in plan.images                                    # never another decor's photo

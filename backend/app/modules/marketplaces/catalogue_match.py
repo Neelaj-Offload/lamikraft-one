@@ -74,6 +74,8 @@ class Plan:
     products: dict[str, ProductPlan] = field(default_factory=dict)
     listings: list[ListingPlan] = field(default_factory=list)
     opening: dict[str, Decimal] = field(default_factory=dict)
+    #: image links per product key, in display order (website variant photos; a set takes one photo per part)
+    images: dict[str, list[str]] = field(default_factory=dict)
     problems: list[str] = field(default_factory=list)
 
 
@@ -370,7 +372,7 @@ def _website_key(row: dict[str, Any], ctx: MatchContext) -> str | None:
 
 # ---- the plan -------------------------------------------------------------------------------------------------------
 def build_plan(master: list[dict[str, Any]], amazon: list[dict[str, Any]], flipkart: list[dict[str, Any]],
-               website: list[dict[str, Any]]) -> Plan:
+               website: list[dict[str, Any]], website_images: list[dict[str, Any]] | None = None) -> Plan:
     """``master``: design, decor, thickness, size, sku, category. ``amazon``: seller-sku, asin1, item-name, quantity,
     status. ``flipkart``: Seller SKU Id, Flipkart Serial Number, Product Title, System Stock count, Listing Status.
     ``website``: psku, vsku, colour, name."""
@@ -449,7 +451,36 @@ def build_plan(master: list[dict[str, Any]], amazon: list[dict[str, Any]], flipk
 
     _choose_push(plan)
     plan.opening = opening_stock(plan)
+    plan.images = images_for(plan, website_images or [])
     return plan
+
+
+#: photos kept per product (the website has up to 10 per variant, mostly angles of the same board)
+IMAGES_PER_PRODUCT = 4
+
+
+def images_for(plan: Plan, rows: list[dict[str, Any]]) -> dict[str, list[str]]:
+    """``rows``: the website export's *All images* sheet (variant SKU, image type, position, link, on server).
+
+    A product gets the photos of the website variant mapped to it (only those still on the server, in position
+    order, up to four); a set gets the first photo of each part. A product of another decor never borrows a photo."""
+    by_vsku: dict[str, list[tuple[int, str]]] = {}
+    for r in rows:
+        if str(r.get("type") or "") != "Variant" or str(r.get("on_server") or "") != "Found":
+            continue
+        link, vsku = str(r.get("link") or "").strip(), str(r.get("vsku") or "").strip()
+        if link and vsku:
+            by_vsku.setdefault(vsku, []).append((int(_num(r.get("position"))), link))
+    out: dict[str, list[str]] = {}
+    for ln in plan.listings:
+        if ln.channel == "website" and ln.sku in by_vsku and ln.product_key not in out:
+            out[ln.product_key] = [u for _p, u in sorted(by_vsku[ln.sku])][:IMAGES_PER_PRODUCT]
+    for p in plan.products.values():
+        if p.item_class == "set" and p.key not in out:
+            firsts = [out[k][0] for k, _q in p.parts if out.get(k)]
+            if firsts:
+                out[p.key] = list(dict.fromkeys(firsts))[:IMAGES_PER_PRODUCT]
+    return out
 
 
 def _choose_push(plan: Plan) -> None:

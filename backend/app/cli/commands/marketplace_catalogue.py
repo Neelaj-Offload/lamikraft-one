@@ -81,6 +81,18 @@ def read_website(path: Path) -> list[dict[str, Any]]:
              "colour": r[cols["Colour"]]} for r in rows[1:]]
 
 
+def read_website_images(path: Path) -> list[dict[str, Any]]:
+    import openpyxl
+
+    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    if "All images" not in wb.sheetnames:
+        return []
+    rows = list(wb["All images"].iter_rows(values_only=True))
+    cols = {str(c).strip(): i for i, c in enumerate(rows[0]) if c}
+    return [{"vsku": r[cols["Variant SKU"]], "type": r[cols["Image type"]], "position": r[cols["Position"]],
+             "link": r[cols["Link"]], "on_server": r[cols["On server"]]} for r in rows[1:]]
+
+
 def _digest(*paths: Path) -> str:
     h = hashlib.sha256()
     for p in paths:
@@ -104,7 +116,7 @@ def apply_plan(uow: Any, plan: Any, *, warehouse_code: str, digest: str) -> dict
 
     report: dict[str, Any] = {"categories": [], "products_created": 0, "products_existing": 0, "sets_updated": 0,
                               "listings_created": 0, "listings_updated": 0, "listings_unchanged": 0,
-                              "opening_lines": 0, "opening_batch": None, "problems": list(plan.problems)}
+                              "opening_lines": 0, "opening_batch": None, "images_queued": 0, "problems": list(plan.problems)}
     cid = uow.actor.company_id
     # a company provisioned without the demo seed has no units yet; opening lines need pcs (idempotent)
     from app.platform.org.reference import ensure_default_uoms
@@ -178,6 +190,11 @@ def apply_plan(uow: Any, plan: Any, *, warehouse_code: str, digest: str) -> dict
         else:
             report["listings_unchanged"] += 1
 
+    from app.modules.catalogue.media_fetch import queue_url_images
+
+    for key, urls in plan.images.items():
+        report["images_queued"] += queue_url_images(uow, ids[key], urls)
+
     done = uow.session.scalar(select(OpeningBatch.number).where(
         OpeningBatch.company_id == cid, OpeningBatch.origin_ref == f"{ORIGIN_REF}:{digest[:40]}"))
     if done:
@@ -228,6 +245,11 @@ def write_review(path: Path, plan: Any) -> None:
     ws.append(["Product key", "Name", "Quantity (Kolkata)"])
     for k, q in sorted(plan.opening.items()):
         ws.append([k, plan.products[k].name, q])
+    ws = wb.create_sheet("Images")
+    ws.append(["Product key", "Position", "Link"])
+    for k, urls in plan.images.items():
+        for i, u in enumerate(urls, start=1):
+            ws.append([k, i, u])
     ws = wb.create_sheet("Problems")
     ws.append(["Problem"])
     for line in plan.problems:
@@ -264,13 +286,14 @@ def import_marketplace_catalogue(args: argparse.Namespace) -> int | None:
         if not f.is_file():
             raise CliError(f"no file {f}")
     plan = build_plan(read_master(args.master), read_amazon(args.amazon), read_flipkart(args.flipkart),
-                      read_website(args.website))
+                      read_website(args.website), read_website_images(args.website))
     if args.review:
         write_review(args.review, plan)
         out(f"review workbook: {args.review}")
     company_id, key = company_id_for(args.company)
     actor = cli_actor(company_id, args.as_email, "catalogue.product.create")
-    for perm in ("catalogue.taxonomy.manage", "marketplaces.channel.manage", "inventory.opening_batch.create"):
+    for perm in ("catalogue.taxonomy.manage", "catalogue.media.manage", "marketplaces.channel.manage",
+                 "inventory.opening_batch.create"):
         if not actor.is_system and not actor.can(perm, Scope.COMPANY):
             raise CliError(f"{args.as_email} lacks {perm} at company scope")
     try:
@@ -291,6 +314,8 @@ def import_marketplace_catalogue(args: argparse.Namespace) -> int | None:
         f"sets given parts: {report['sets_updated']}")
     out(f"listings created: {report['listings_created']}  updated: {report['listings_updated']}  "
         f"unchanged: {report['listings_unchanged']}")
+    out(f"images queued for the worker to fetch: {report['images_queued']} "
+        f"({len(plan.images)} of {len(plan.products)} products have a photo on the website)")
     out(f"opening stock: {report['opening_batch'] or 'nothing to add'}")
     problems = report["problems"]
     out(f"problems: {len(problems)}")
