@@ -808,3 +808,24 @@ dropped); the second applied on 2026-12-15 12:41 IST: 15 units, 11 categories, 8
 opening batch **OB-2026-0001** (81 items, 1,327 pieces) submitted. **Still to do (owner):** a second person approves
 OB-2026-0001, and a manager turns Amazon and Flipkart Live from Settings › Integrations once the API keys are in
 Vercel.
+
+**Product photos (2026-12-15):** the import now queues each product's website photos (sets: the first photo of each
+part; a product never borrows another decor's photo) and the worker job `catalogue.fetch_url_images` stores them
+(https on `api.lamikraft.com` / Amazon's image CDN only; type sniffed; first image primary; quiet events). On the
+hosted company 833 links for 323 of 853 products were queued; 168 of the 215 products sold on Amazon/Flipkart have no
+website photo (the Amazon report carries no image links) and need Amazon's images (Category Listings Report, or the
+Catalog API once keys exist).
+
+**Incident 2026-12-15 ~07:55–08:25 IST+0 (UTC), worker only:** the first version of the image job held its job
+transaction and a second one open while downloading. The hosted worker ran 4 jobs on a pool of 2 + 2 connections, so
+jobs waited on each other until the pool timed out; every background job failed and re-queued (a few recurring
+sweeps reached `dead`; their schedules run them again). Fixed by downloading with no connection held (claim, fetch,
+store in short transactions) and by sizing worker concurrency to the pool (`concurrency_for`, hosted: 1). After the
+deploy at 08:24 UTC: no failures in the worker log, images stored steadily (`storage.objects`). The first version
+left some files in storage whose database rows rolled back (bucket total 103 MB after the run; harmless, cleanup is
+a follow-up). API and web were not affected.
+
+| Check | Result |
+|---|---|
+| Unit + contract + catalogue integration (Linux), after the image work | 965 passed |
+| Kernel, worker and image tests (Linux), after the concurrency fix | 27 passed |
