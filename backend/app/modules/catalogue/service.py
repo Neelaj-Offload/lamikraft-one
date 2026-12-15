@@ -87,6 +87,9 @@ from app.modules.catalogue.schemas import (
     SubcategoryRead,
     TaxonomyRef,
 )
+from app.modules.catalogue.sets import SET, component_reads, is_component
+from app.modules.catalogue.sets import replace_set_components as replace_set_components
+from app.modules.catalogue.sets import set_components as set_components
 from app.platform.service import query
 from app.platform.sources import SourceFacts
 from app.platform.uow import UnitOfWork
@@ -687,6 +690,8 @@ def create_product(uow: UnitOfWork, data: ProductCreate) -> ProductWriteResult:
     for name in _STOCK_FIELDS:
         setattr(product, name, fields[name])
     product.item_class = fields.get("item_class") or "finished"
+    if product.item_class == SET:
+        product.is_stock_tracked = False  # a set's stock is what its parts allow
     _set_decor(product, fields, warnings, set())
     errors.raise_if_any()
     # derived columns are set before the single INSERT, so a new product starts at version 1
@@ -719,7 +724,8 @@ def create_product(uow: UnitOfWork, data: ProductCreate) -> ProductWriteResult:
             ev.ProductCreatedPayload(
                 product_id=product.id,
                 product_key=product.product_key,
-                origin="seed" if data.origin.value == "seed" else None,
+                # bulk loads say so, so the "Catalogue changed" notice stays quiet for them
+                origin=data.origin.value if data.origin.value in ("seed", "import", "migration") else None,
             )
         ),
     )
@@ -774,6 +780,11 @@ def update_product(uow: UnitOfWork, product_id: uuid.UUID, data: ProductUpdate) 
             changed.add(name)
             groups.add(ev.GROUP_TAXONOMY if name.endswith("_source") and "category" in name else ev.GROUP_MASTER)
     if fields.get("item_class") and product.item_class != fields["item_class"]:
+        with uow.session.no_autoflush:  # the product row is already dirty: one version bump per update
+            if fields["item_class"] == SET and is_component(uow, product.id):
+                raise Conflict("The product is a part of a set, so it cannot be a set itself", code="product_is_a_part")
+            if product.item_class == SET and set_components(uow, [product.id]).get(product.id):
+                raise Conflict("Remove the set's parts before changing what kind of item it is", code="set_has_parts")
         product.item_class = fields["item_class"]
         changed.add("item_class")
         groups.add(ev.GROUP_MASTER)
@@ -790,6 +801,10 @@ def update_product(uow: UnitOfWork, product_id: uuid.UUID, data: ProductUpdate) 
             setattr(product, name, fields[name])
             changed.add(name)
             groups.add(ev.GROUP_STOCK_ATTRIBUTES)
+    if product.item_class == SET and product.is_stock_tracked is not False:
+        product.is_stock_tracked = False  # a set's stock is what its parts allow
+        changed.add("is_stock_tracked")
+        groups.add(ev.GROUP_STOCK_ATTRIBUTES)
     decor_changed: set[str] = set()
     _set_decor(product, fields, warnings, decor_changed)
     if decor_changed:
@@ -1519,6 +1534,7 @@ def _detail(uow: UnitOfWork, product: Product) -> ProductDetail:
             )
             for d in dims
         ],
+        components=component_reads(uow, product),
         completeness=_completeness_for(uow, product.id),
         sections=_sections(uow, product),
         version=product.version,

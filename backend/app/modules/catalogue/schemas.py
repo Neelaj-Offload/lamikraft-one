@@ -214,8 +214,8 @@ class ProductMasterFields(BaseModel):
         BeforeValidator(lambda v: v.strip().upper() if isinstance(v, str) else v),
         StringConstraints(pattern=r"^[A-Z0-9][A-Z0-9-]{0,19}$"),
     ] | None = None
-    #: finished goods (stocked by category), raw materials (PRM, BRW, IP) or packaging
-    item_class: Literal["finished", "raw_material", "packaging"] | None = None
+    #: finished goods (stocked by category), raw materials (PRM, BRW, IP), packaging, or a set built from its parts
+    item_class: Literal["finished", "raw_material", "packaging", "set"] | None = None
     unit_of_sale: UomCode | None = None
     size_mm: Text | None = None
     decor_no: Annotated[str, StringConstraints(max_length=40)] | None = None
@@ -342,7 +342,7 @@ class ProductSummary(BaseModel):
     status: ProductStatus
     thickness_mm: Measure | None
     design_no: str | None = None
-    item_class: Literal["finished", "raw_material", "packaging"] = "finished"
+    item_class: Literal["finished", "raw_material", "packaging", "set"] = "finished"
     size: ProductSize
     carton_qty: int | None
     primary_image: MediaThumb | None = None
@@ -473,6 +473,15 @@ class SectionRead(BaseModel):
     path: str
 
 
+class ProductComponentRead(BaseModel):
+    """One part of a set: ``quantity`` of the product per set."""
+
+    product_id: uuid.UUID
+    product_key: str
+    display_sku: str
+    quantity: DecimalStr
+
+
 class ProductDetail(BaseModel):
     id: uuid.UUID
     product_key: str
@@ -484,7 +493,7 @@ class ProductDetail(BaseModel):
     product_type: str | None
     variant_group: str | None
     design_no: str | None = None
-    item_class: Literal["finished", "raw_material", "packaging"] = "finished"
+    item_class: Literal["finished", "raw_material", "packaging", "set"] = "finished"
     unit_of_sale: str | None
     finish: str | None
     shape: str | None
@@ -498,6 +507,8 @@ class ProductDetail(BaseModel):
     specification: SpecificationRead | None
     packaging: PackagingRead | None
     dimensions: list[DimensionRead]
+    #: a set's parts (empty for anything that is not a set)
+    components: list[ProductComponentRead] = Field(default_factory=list)
     completeness: CompletenessRead
     primary_image: MediaThumb | None = None
     media_count: int = 0
@@ -617,7 +628,7 @@ class ProductFilters(BaseModel):
     subcategory_id: uuid.UUID | None = None
     family: Text | None = None
     design: Annotated[str, StringConstraints(strip_whitespace=True, max_length=20)] | None = None
-    item_class: Literal["finished", "raw_material", "packaging"] | None = None
+    item_class: Literal["finished", "raw_material", "packaging", "set"] | None = None
     size: Text | None = None
     thickness: Text | None = None
     decor: Text | None = None

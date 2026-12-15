@@ -23178,6 +23178,26 @@ export interface components {
             /** Track Lots */
             track_lots: boolean;
         };
+        /**
+         * ProductComponentRead
+         * @description One part of a set: ``quantity`` of the product per set.
+         */
+        ProductComponentRead: {
+            /** Display Sku */
+            display_sku: string;
+            /**
+             * Product Id
+             * Format: uuid
+             */
+            product_id: string;
+            /** Product Key */
+            product_key: string;
+            /**
+             * Quantity
+             * @example 5760.00
+             */
+            quantity: string;
+        };
         /** ProductCostCreate */
         ProductCostCreate: {
             /** Cost Components */
@@ -23280,7 +23300,7 @@ export interface components {
             /** Is Stock Tracked */
             is_stock_tracked?: boolean | null;
             /** Item Class */
-            item_class?: ("finished" | "raw_material" | "packaging") | null;
+            item_class?: ("finished" | "raw_material" | "packaging" | "set") | null;
             /** @default ui */
             origin: components["schemas"]["ProductOrigin"];
             /** Origin Ref */
@@ -23343,6 +23363,8 @@ export interface components {
             };
             category: components["schemas"]["TaxonomyRef"];
             completeness: components["schemas"]["CompletenessRead"];
+            /** Components */
+            components?: components["schemas"]["ProductComponentRead"][];
             /**
              * Created At
              * Format: date-time
@@ -23371,7 +23393,7 @@ export interface components {
              * @default finished
              * @enum {string}
              */
-            item_class: "finished" | "raw_material" | "packaging";
+            item_class: "finished" | "raw_material" | "packaging" | "set";
             /**
              * Media Count
              * @default 0
@@ -23747,7 +23769,7 @@ export interface components {
              * @default finished
              * @enum {string}
              */
-            item_class: "finished" | "raw_material" | "packaging";
+            item_class: "finished" | "raw_material" | "packaging" | "set";
             /** Path */
             path: string;
             /** Prices */
@@ -23817,7 +23839,7 @@ export interface components {
             /** Is Stock Tracked */
             is_stock_tracked?: boolean | null;
             /** Item Class */
-            item_class?: ("finished" | "raw_material" | "packaging") | null;
+            item_class?: ("finished" | "raw_material" | "packaging" | "set") | null;
             packaging?: components["schemas"]["PackagingIn"] | null;
             /** Product Name */
             product_name?: string | null;

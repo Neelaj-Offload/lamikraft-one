@@ -102,3 +102,19 @@ def test_imports_notify_nobody(world: World) -> None:
                                  "changed_groups": ["master"], "changed_fields": ["product_name"], "origin": "import"})
     with UnitOfWork(world.actor(PRIYA)) as uow:
         assert list(on_catalogue_event(uow, event, SourceCache())) == []
+
+
+def test_a_product_created_by_an_import_notifies_nobody(world: World) -> None:
+    """The created event carries the import origin, so a bulk load (lk import marketplace-catalogue) is not news."""
+    from app.modules.catalogue.schemas import ProductCreate, ProductOrigin
+
+    category_id = catalogue.get_product(world.actor(PRIYA), world.ref("OAK_TRAY")).category.id
+    with UnitOfWork(world.actor(PRIYA)) as uow:
+        created = catalogue.create_product(uow, ProductCreate(
+            product_key="IMPORTED-NOTICE-1", product_name="Imported board", category_id=category_id,
+            origin=ProductOrigin.IMPORT, origin_ref="marketplace-catalogue:test"))
+        product_id = created.product.id
+    drain()
+    with UnitOfWork(world.actor(PRIYA)) as uow:
+        assert not list(uow.session.scalars(select(Task).where(Task.kind == "catalogue_notice",
+                                                               Task.primary_ref_id == product_id)))

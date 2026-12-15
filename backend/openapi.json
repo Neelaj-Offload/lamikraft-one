@@ -42602,6 +42602,40 @@
         "title": "ProductBrief",
         "type": "object"
       },
+      "ProductComponentRead": {
+        "description": "One part of a set: ``quantity`` of the product per set.",
+        "properties": {
+          "display_sku": {
+            "title": "Display Sku",
+            "type": "string"
+          },
+          "product_id": {
+            "format": "uuid",
+            "title": "Product Id",
+            "type": "string"
+          },
+          "product_key": {
+            "title": "Product Key",
+            "type": "string"
+          },
+          "quantity": {
+            "examples": [
+              "5760.00"
+            ],
+            "pattern": "^-?\\d{1,14}(\\.\\d{1,6})?$",
+            "title": "Quantity",
+            "type": "string"
+          }
+        },
+        "required": [
+          "product_id",
+          "product_key",
+          "display_sku",
+          "quantity"
+        ],
+        "title": "ProductComponentRead",
+        "type": "object"
+      },
       "ProductCostCreate": {
         "additionalProperties": false,
         "properties": {
@@ -42956,7 +42990,8 @@
                 "enum": [
                   "finished",
                   "raw_material",
-                  "packaging"
+                  "packaging",
+                  "set"
                 ],
                 "type": "string"
               },
@@ -43317,6 +43352,13 @@
           "completeness": {
             "$ref": "#/components/schemas/CompletenessRead"
           },
+          "components": {
+            "items": {
+              "$ref": "#/components/schemas/ProductComponentRead"
+            },
+            "title": "Components",
+            "type": "array"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -43390,7 +43432,8 @@
             "enum": [
               "finished",
               "raw_material",
-              "packaging"
+              "packaging",
+              "set"
             ],
             "title": "Item Class",
             "type": "string"
@@ -44784,7 +44827,8 @@
             "enum": [
               "finished",
               "raw_material",
-              "packaging"
+              "packaging",
+              "set"
             ],
             "title": "Item Class",
             "type": "string"
@@ -45134,7 +45178,8 @@
                 "enum": [
                   "finished",
                   "raw_material",
-                  "packaging"
+                  "packaging",
+                  "set"
                 ],
                 "type": "string"
               },

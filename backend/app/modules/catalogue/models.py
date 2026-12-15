@@ -101,7 +101,8 @@ class Product(TenantEntity, VersionMixin, ArchivableMixin, Base):
     variant_group: Mapped[str | None] = mapped_column(String(200), nullable=True)
     #: the design a variant belongs to (CB07); a sellable unit is design x decor x size (module 4)
     design_no: Mapped[str | None] = mapped_column(String(20), nullable=True)
-    #: finished goods are what the stock categories hold; raw materials (PRM, BRW, IP) and packaging are not
+    #: finished goods are what the stock categories hold; raw materials (PRM, BRW, IP) and packaging are not; a set
+    #: is never stock-tracked: its stock is what its parts (``ProductComponent``) allow
     item_class: Mapped[str] = mapped_column(String(20), nullable=False, default="finished", server_default="finished")
     unit_of_sale: Mapped[str | None] = mapped_column(String(20), nullable=True)
     decor_no: Mapped[str | None] = mapped_column(String(40), nullable=True)
@@ -141,7 +142,7 @@ class Product(TenantEntity, VersionMixin, ArchivableMixin, Base):
 
     __table_args__ = (
         UniqueConstraint("company_id", "product_key", name="uq_catalogue_product_key"),
-        CheckConstraint("item_class IN ('finished', 'raw_material', 'packaging')", name="item_class_values"),
+        CheckConstraint("item_class IN ('finished', 'raw_material', 'packaging', 'set')", name="item_class_values"),
         CheckConstraint("design_no IS NULL OR design_no ~ '^[A-Z0-9][A-Z0-9-]{0,19}$'", name="design_no_format"),
         Index("ix_catalogue_product_design", "company_id", "design_no"),
         ForeignKeyConstraint(
@@ -185,6 +186,28 @@ Index(
     Product.status,
     postgresql_where=Product.archived_at.is_(None),
 )
+
+
+class ProductComponent(IdMixin, TenantMixin, TimestampMixin, Base):
+    """One part of a set product: ``quantity`` of ``component_product_id`` per set. One level only (a part is never
+    itself a set); the catalogue service checks that, the database checks the rest."""
+
+    __tablename__ = "catalogue_product_component"
+
+    set_product_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("catalogue_product.id", ondelete="CASCADE"), nullable=False
+    )
+    component_product_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("catalogue_product.id", ondelete="CASCADE"), nullable=False
+    )
+    quantity: Mapped[Decimal] = mapped_column(Numeric(18, 6), nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("company_id", "set_product_id", "component_product_id", name="uq_catalogue_product_component"),
+        CheckConstraint("quantity > 0", name="quantity_positive"),
+        CheckConstraint("set_product_id <> component_product_id", name="not_itself"),
+        Index("ix_catalogue_product_component_component", "company_id", "component_product_id"),
+    )
 
 
 class ProductSpecification(TenantMixin, TimestampMixin, Base):
@@ -428,6 +451,7 @@ __all__ = [
     "ProductMedia",
     "TaxonomyAlias",
     "Product",
+    "ProductComponent",
     "ProductDimension",
     "ProductPackaging",
     "ProductSpecification",
