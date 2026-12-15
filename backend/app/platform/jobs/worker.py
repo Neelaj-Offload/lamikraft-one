@@ -131,12 +131,21 @@ class Worker:
         self.stop_event.set()
 
 
+def concurrency_for(pool_size: int, *, most: int = 4) -> int:
+    """Jobs run at once for a connection pool of ``pool_size`` (+ the same overflow).
+
+    A job may hold two connections at once (its own unit of work and one it opens per company) and the loop needs
+    one, so ``2 * jobs + 1`` must fit in the pool; otherwise jobs wait on each other until the pool times out
+    (seen on the hosted worker, pool 2 + 2, on 2026-12-15)."""
+    return max(1, min(most, (2 * pool_size - 1) // 2))
+
+
 def main() -> None:
     from app.core.logging import configure_logging
 
     settings = get_settings()
     configure_logging(settings.log_level, settings.log_json)
-    worker = Worker()
+    worker = Worker(concurrency=concurrency_for(settings.db_pool_size))
     signal.signal(signal.SIGINT, worker.stop)
     signal.signal(signal.SIGTERM, worker.stop)
     worker.run()

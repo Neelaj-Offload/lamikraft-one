@@ -37,8 +37,8 @@ M = ProductMedia
 JOB = "catalogue.fetch_url_images"
 FETCH_HOSTS = frozenset({"api.lamikraft.com", "m.media-amazon.com", "images-na.ssl-images-amazon.com"})
 MAX_BYTES = 15 * 1024 * 1024
-BATCH = 15
-TIMEOUT_SECONDS = 15
+BATCH = 8
+TIMEOUT_SECONDS = 12
 RECLAIM_AFTER = timedelta(minutes=10)
 #: marks a pending link a run is fetching right now
 CLAIMED = "fetching"
