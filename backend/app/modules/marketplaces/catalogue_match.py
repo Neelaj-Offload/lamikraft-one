@@ -76,6 +76,8 @@ class Plan:
     opening: dict[str, Decimal] = field(default_factory=dict)
     #: image links per product key, in display order (website variant photos; a set takes one photo per part)
     images: dict[str, list[str]] = field(default_factory=dict)
+    #: pictures embedded in the catalogue workbook per product key (indexes into the reader's picture list)
+    pictures: dict[str, list[int]] = field(default_factory=dict)
     problems: list[str] = field(default_factory=list)
 
 
@@ -372,7 +374,8 @@ def _website_key(row: dict[str, Any], ctx: MatchContext) -> str | None:
 
 # ---- the plan -------------------------------------------------------------------------------------------------------
 def build_plan(master: list[dict[str, Any]], amazon: list[dict[str, Any]], flipkart: list[dict[str, Any]],
-               website: list[dict[str, Any]], website_images: list[dict[str, Any]] | None = None) -> Plan:
+               website: list[dict[str, Any]], website_images: list[dict[str, Any]] | None = None,
+               catalogue_pictures: list[dict[str, Any]] | None = None) -> Plan:
     """``master``: design, decor, thickness, size, sku, category. ``amazon``: seller-sku, asin1, item-name, quantity,
     status. ``flipkart``: Seller SKU Id, Flipkart Serial Number, Product Title, System Stock count, Listing Status.
     ``website``: psku, vsku, colour, name."""
@@ -452,7 +455,56 @@ def build_plan(master: list[dict[str, Any]], amazon: list[dict[str, Any]], flipk
     _choose_push(plan)
     plan.opening = opening_stock(plan)
     plan.images = images_for(plan, website_images or [])
+    plan.pictures = pictures_for(plan, catalogue_pictures or [])
     return plan
+
+
+def pictures_for(plan: Plan, pictures: list[dict[str, Any]]) -> dict[str, list[int]]:
+    """``pictures``: one entry per picture embedded in the catalogue workbook, with the row it sits on (``design``,
+    ``decor``, ``category``, ``sku`` lines, ``catalogue``) and ``slot`` (``picture`` or ``picture2``, the coaster /
+    layout column). A picture belongs to every product of its row's design and decor, whatever the size; a row that
+    names one item (``CR02-02``, ``TTMBS01-02``) to that item; on placemat rows the first picture goes to the mats and
+    the second to the coasters. A set takes the first picture of each part."""
+    by_design_decor: dict[tuple[str, str | None], list[str]] = {}
+    for p in plan.products.values():
+        if p.item_class != "set" and p.design:
+            by_design_decor.setdefault((p.design, p.decor), []).append(p.key)
+    out: dict[str, list[int]] = {}
+    second_on_row = {(str(x.get("sheet")), x.get("row")) for x in pictures if x.get("slot") == "picture2"}
+
+    def give(keys: list[str], index: int) -> None:
+        for k in keys:
+            if k in plan.products and index not in out.setdefault(k, []):
+                out[k].append(index)
+
+    for i, pic in enumerate(pictures):
+        design = re.sub(r"\s", "", str(pic.get("design") or "")).upper()
+        lines = [ln.strip() for ln in str(pic.get("sku") or "").splitlines() if ln.strip()]
+        if design.startswith(("SHAPE", "DECORGALLERY")):
+            keys = []
+            for line in lines:
+                p = _master_product({"category": pic.get("category"), "design": pic.get("design"),
+                                     "decor": pic.get("decor"), "size": "", "sku": line})
+                if p is not None:
+                    keys.append(p.key)
+            has_second = (str(pic.get("sheet")), pic.get("row")) in second_on_row
+            if pic.get("slot") == "picture2":
+                keys = [k for k in keys if k.endswith("-COASTER")]
+            elif has_second:
+                keys = [k for k in keys if k.endswith("-MAT")]
+            give(keys, i)
+            continue
+        d = None if _DECORLESS.match(re.sub(r"-\d+$", "", design)) else decor(pic.get("decor"))
+        if m := re.fullmatch(r"([A-Z]+\d+)[-_]0*(\d+)", design):
+            give([key_for(m.group(1), d[0] if d else None, int(m.group(2)))], i)
+        elif re.fullmatch(r"[A-Z]+\d+", design):
+            give(by_design_decor.get((design, d[0] if d else None), []), i)
+    for p in plan.products.values():
+        if p.item_class == "set" and p.key not in out:
+            firsts = [out[k][0] for k, _q in p.parts if out.get(k)]
+            if firsts:
+                out[p.key] = list(dict.fromkeys(firsts))[:IMAGES_PER_PRODUCT]
+    return out
 
 
 #: photos kept per product (the website has up to 10 per variant, mostly angles of the same board)

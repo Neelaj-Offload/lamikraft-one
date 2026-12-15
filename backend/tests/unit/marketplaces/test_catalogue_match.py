@@ -165,3 +165,23 @@ def test_images_come_from_the_website_variant_and_sets_take_one_per_part() -> No
     set_key = next(p.key for p in plan.products.values() if p.item_class == "set")
     assert sorted(plan.images[set_key]) == [f"{site}/a.png", f"{site}/c.png"]  # first photo of each part
     assert "CB02-892-4" not in plan.images                                    # never another decor's photo
+
+
+def test_catalogue_pictures_go_to_every_size_of_their_design_and_decor() -> None:
+    pictures = [
+        {"sheet": "International Catalogue", "row": 7, "slot": "picture", "design": "CB02", "decor": "892",
+         "category": "Chopping Boards", "sku": "CB02-4\nCB02-3\nCB02-2", "catalogue": "International"},
+        {"sheet": "Domestic Catalogue", "row": 9, "slot": "picture", "design": "TTMBS01-02", "decor": "Wood / chalk",
+         "category": "Menu Boards", "sku": "TTMBS01-02", "catalogue": "Domestic"},
+        {"sheet": "Domestic Catalogue", "row": 12, "slot": "picture", "design": "Shape 14", "decor": "RT 7033",
+         "category": "Placemats & Coasters", "sku": "RT 7033 / Shape 14 – Coaster", "catalogue": "Domestic"},
+        {"sheet": "Domestic Catalogue", "row": 20, "slot": "picture", "design": "Shape 21", "decor": "Print: Red Rose",
+         "category": "Placemats & Coasters", "sku": "Shape 21 Red Rose – Mat", "catalogue": "Domestic"},
+    ]
+    plan = build_plan(MASTER, [_amazon("TTMBS01-02-SO2", "5")], [], [], [], pictures)
+    assert plan.pictures["CB02-892-4"] == [0] and plan.pictures["CB02-892-2"] == [0]
+    assert "CB02-PN-4" not in plan.pictures                        # never another decor's picture
+    assert plan.pictures["TTMBS01-02"] == [1]                      # a row that names one item
+    assert plan.pictures["SHAPE14-RT7033-COASTER"] == [2]
+    assert plan.pictures["SHAPE21-REDROSE-MAT"] == [3]
+    assert plan.pictures["SET-2XTTMBS01-02"] == [1]                # a set: the first picture of each part

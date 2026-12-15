@@ -81,6 +81,38 @@ def read_website(path: Path) -> list[dict[str, Any]]:
              "colour": r[cols["Colour"]]} for r in rows[1:]]
 
 
+def read_catalogue_pictures(path: Path) -> list[dict[str, Any]]:
+    """The pictures embedded in the catalogue workbook's Domestic and International sheets, with the row each sits
+    on: ``slot`` is ``picture`` (column "Picture") or ``picture2`` ("Picture 2 (coaster / layout)")."""
+    import openpyxl
+
+    wb = openpyxl.load_workbook(path)  # not read-only: embedded images are only loaded in full mode
+    out: list[dict[str, Any]] = []
+    for name in ("Domestic Catalogue", "International Catalogue"):
+        if name not in wb.sheetnames:
+            continue
+        ws = wb[name]
+        head = next((r for r in range(1, 15) if any(ws.cell(r, c).value == "SKU / Item" for c in range(1, 15))), None)
+        if head is None:
+            continue
+        cols = {str(ws.cell(head, c).value).strip(): c for c in range(1, ws.max_column + 1) if ws.cell(head, c).value}
+        slots = {cols.get("Picture"): "picture"}
+        second = next((c for h, c in cols.items() if h.startswith("Picture 2")), None)
+        if second:
+            slots[second] = "picture2"
+        for image in ws._images:
+            row, col = image.anchor._from.row + 1, image.anchor._from.col + 1
+            if col not in slots or row <= head:
+                continue
+            fmt = (getattr(image, "format", None) or "png").lower()
+            out.append({"sheet": name, "row": row, "slot": slots[col], "data": image._data(),
+                        "ext": "jpg" if fmt in ("jpeg", "jpg") else fmt,
+                        "catalogue": name.split()[0], "category": ws.cell(row, cols["Category"]).value,
+                        "design": ws.cell(row, cols["Design No"]).value, "decor": ws.cell(row, cols["Decor No"]).value,
+                        "sku": ws.cell(row, cols["SKU / Item"]).value})
+    return out
+
+
 def read_website_images(path: Path) -> list[dict[str, Any]]:
     import openpyxl
 
@@ -101,7 +133,8 @@ def _digest(*paths: Path) -> str:
 
 
 # ---- apply ----------------------------------------------------------------------------------------------------------
-def apply_plan(uow: Any, plan: Any, *, warehouse_code: str, digest: str) -> dict[str, Any]:
+def apply_plan(uow: Any, plan: Any, *, warehouse_code: str, digest: str,
+               pictures: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     from sqlalchemy import select
 
     from app.modules.catalogue import service as catalogue
@@ -116,7 +149,7 @@ def apply_plan(uow: Any, plan: Any, *, warehouse_code: str, digest: str) -> dict
 
     report: dict[str, Any] = {"categories": [], "products_created": 0, "products_existing": 0, "sets_updated": 0,
                               "listings_created": 0, "listings_updated": 0, "listings_unchanged": 0,
-                              "opening_lines": 0, "opening_batch": None, "images_queued": 0, "problems": list(plan.problems)}
+                              "opening_lines": 0, "opening_batch": None, "images_queued": 0, "pictures_queued": 0, "problems": list(plan.problems)}
     cid = uow.actor.company_id
     # a company provisioned without the demo seed has no units yet; opening lines need pcs (idempotent)
     from app.platform.org.reference import ensure_default_uoms
@@ -195,6 +228,19 @@ def apply_plan(uow: Any, plan: Any, *, warehouse_code: str, digest: str) -> dict
     for key, urls in plan.images.items():
         report["images_queued"] += queue_url_images(uow, ids[key], urls)
 
+    from app.modules.catalogue.media_fetch import queue_image_bytes
+
+    by_picture: dict[int, list[Any]] = {}
+    for key, indexes in plan.pictures.items():
+        for index in indexes:
+            by_picture.setdefault(index, []).append(ids[key])
+    for index, product_ids in sorted(by_picture.items()):
+        pic = (pictures or [])[index]
+        name = " ".join(str(x).strip() for x in (pic["design"], pic["decor"]) if x) or "catalogue picture"
+        report["pictures_queued"] += queue_image_bytes(
+            uow, product_ids, pic["data"], file_name=f"{name} ({pic['catalogue']}).{pic['ext']}"[:255],
+            alt_text=f"{name} — Lamikraft Catalogue 2026", sort_order=5)
+
     done = uow.session.scalar(select(OpeningBatch.number).where(
         OpeningBatch.company_id == cid, OpeningBatch.origin_ref == f"{ORIGIN_REF}:{digest[:40]}"))
     if done:
@@ -250,6 +296,11 @@ def write_review(path: Path, plan: Any) -> None:
     for k, urls in plan.images.items():
         for i, u in enumerate(urls, start=1):
             ws.append([k, i, u])
+    ws = wb.create_sheet("Catalogue pictures")
+    ws.append(["Product key", "Picture number"])
+    for k, idxs in plan.pictures.items():
+        for i in idxs:
+            ws.append([k, i + 1])
     ws = wb.create_sheet("Problems")
     ws.append(["Problem"])
     for line in plan.problems:
@@ -285,8 +336,9 @@ def import_marketplace_catalogue(args: argparse.Namespace) -> int | None:
     for f in files:
         if not f.is_file():
             raise CliError(f"no file {f}")
+    pictures = read_catalogue_pictures(args.master)
     plan = build_plan(read_master(args.master), read_amazon(args.amazon), read_flipkart(args.flipkart),
-                      read_website(args.website), read_website_images(args.website))
+                      read_website(args.website), read_website_images(args.website), pictures)
     if args.review:
         write_review(args.review, plan)
         out(f"review workbook: {args.review}")
@@ -298,7 +350,7 @@ def import_marketplace_catalogue(args: argparse.Namespace) -> int | None:
             raise CliError(f"{args.as_email} lacks {perm} at company scope")
     try:
         with UnitOfWork(actor) as uow:
-            report = apply_plan(uow, plan, warehouse_code=args.warehouse, digest=_digest(*files))
+            report = apply_plan(uow, plan, warehouse_code=args.warehouse, digest=_digest(*files), pictures=pictures)
             if not args.apply:
                 raise _Rollback(report)
     except _Rollback as rb:
@@ -316,6 +368,8 @@ def import_marketplace_catalogue(args: argparse.Namespace) -> int | None:
         f"unchanged: {report['listings_unchanged']}")
     out(f"images queued for the worker to fetch: {report['images_queued']} "
         f"({len(plan.images)} of {len(plan.products)} products have a photo on the website)")
+    out(f"catalogue pictures queued: {report['pictures_queued']} product attachments from {len(pictures)} pictures "
+        f"({len(plan.pictures)} products)")
     out(f"opening stock: {report['opening_batch'] or 'nothing to add'}")
     problems = report["problems"]
     out(f"problems: {len(problems)}")
