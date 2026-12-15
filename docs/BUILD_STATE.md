@@ -829,3 +829,17 @@ a follow-up). API and web were not affected.
 |---|---|
 | Unit + contract + catalogue integration (Linux), after the image work | 965 passed |
 | Kernel, worker and image tests (Linux), after the concurrency fix | 27 passed |
+
+**Catalogue pictures (2026-12-15):** the 284 pictures embedded in *Lamikraft Catalogue 2026* (Domestic and
+International sheets, "Picture" and "Picture 2 (coaster / layout)") now go to every size of their row's design and
+decor (one-item rows to that item; placemat rows mat/coaster; sets the first picture of each part). They travel through
+the new `catalogue_media_inbox` (migration 0041, one row per picture with its products; `source_kind` `import_file`)
+and the same worker job files them. Hosted: 653 attachments for 552 products queued; migration 0041 applied; filing
+observed at ~75 files per 10 minutes with no worker warnings. With the website photos, 128 of the 215 products sold on
+Amazon/Flipkart have a picture; the rest (Tabillo tables, clipboards in decors other than 892/921, a few board decors)
+have no source picture in the files given.
+
+| Check | Result |
+|---|---|
+| Unit + contract + catalogue + kernel (Linux) | 985 passed |
+| Local apply on `crown-demo`: 653 attachments filed, 552 products with a picture, one primary each; browser check | as expected |
