@@ -28,20 +28,23 @@ def _seed(ctx: SeedContext) -> None:
 
 
 def _fetch_images_job(ctx: Any, payload: dict[str, Any]) -> dict[str, Any]:
-    """Every 2 minutes: fetch a batch of queued image links for each active company (media_fetch.py)."""
+    """Every 2 minutes: fetch a small batch of queued image links per active company (media_fetch.py).
+
+    The job's own unit of work is left untouched until the runtime records the result: each step below uses its
+    own short transaction, so no connection is held while images download."""
     from sqlalchemy import select
 
-    from app.modules.catalogue.media_fetch import JOB, fetch_pending
-    from app.platform.authz.context import ActorContext
+    from app.core.db.engine import session_factory
+    from app.modules.catalogue.media_fetch import fetch_company
     from app.platform.org.models import Company
-    from app.platform.uow import UnitOfWork
 
-    stored = failed = 0
-    for company_id in list(ctx.uow.session.scalars(select(Company.id).where(Company.status == "active"))):
-        with UnitOfWork(ActorContext.system(company_id, reason=JOB)) as uow:
-            summary = fetch_pending(uow)
-        stored, failed = stored + summary.stored, failed + summary.failed
-    return {"stored": stored, "failed": failed}
+    with session_factory()() as s:
+        companies = list(s.scalars(select(Company.id).where(Company.status == "active")))
+    stored = failed = retry = 0
+    for company_id in companies:
+        summary = fetch_company(company_id)
+        stored, failed, retry = stored + summary.stored, failed + summary.failed, retry + summary.retry
+    return {"stored": stored, "failed": failed, "retry": retry}
 
 
 def _on_load() -> None:

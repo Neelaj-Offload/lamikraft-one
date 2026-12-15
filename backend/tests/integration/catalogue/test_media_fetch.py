@@ -9,7 +9,6 @@ from sqlalchemy import select
 from app.modules.catalogue import media_fetch
 from app.modules.catalogue.models import ProductMedia
 from app.modules.tasks.models import Task
-from app.platform.authz.context import ActorContext
 from app.platform.uow import UnitOfWork
 from app.seed.world import keys
 from tests.integration.catalogue.world import World
@@ -22,10 +21,6 @@ PRIYA = keys.USERS.PRIYA
 SITE = "https://api.lamikraft.com/uploads"
 PNG_A = image_bytes("PNG", (8, 6))
 PNG_B = image_bytes("PNG", (9, 6))
-
-
-def _worker(world: World) -> ActorContext:
-    return ActorContext.system(world.company_id, reason=media_fetch.JOB)
 
 
 def _client(routes: dict[str, httpx.Response | Exception]) -> httpx.Client:
@@ -60,8 +55,7 @@ def test_queued_links_are_fetched_stored_and_the_first_becomes_primary(world: Wo
 
     client = _client({f"{SITE}/a.png": httpx.Response(200, content=PNG_A),
                       f"{SITE}/b.png": httpx.Response(200, content=PNG_B)})
-    with UnitOfWork(_worker(world)) as uow:
-        summary = media_fetch.fetch_pending(uow, client=client)
+    summary = media_fetch.fetch_company(world.company_id, client=client)
     drain()
     assert (summary.stored, summary.failed) == (2, 0)
     rows = _rows(world, "OAK_TRAY")
@@ -79,8 +73,7 @@ def test_a_missing_or_non_image_link_fails_with_the_reason(world: World) -> None
     with UnitOfWork(world.actor(PRIYA)) as uow:
         media_fetch.queue_url_images(uow, world.ref("OAK_TRAY"), [f"{SITE}/gone.png", f"{SITE}/doc.png"])
     client = _client({f"{SITE}/gone.png": httpx.Response(404), f"{SITE}/doc.png": httpx.Response(200, content=PDF)})
-    with UnitOfWork(_worker(world)) as uow:
-        summary = media_fetch.fetch_pending(uow, client=client)
+    summary = media_fetch.fetch_company(world.company_id, client=client)
     assert (summary.stored, summary.failed) == (0, 2)
     failed = {r.source_path: r for r in _rows(world, "OAK_TRAY") if r.source_kind == "import_url"}
     assert failed[f"{SITE}/gone.png"].ingest_status == "failed" and "404" in (failed[f"{SITE}/gone.png"].ingest_error or "")
@@ -91,9 +84,28 @@ def test_a_network_error_leaves_the_link_pending_for_the_next_run(world: World) 
     with UnitOfWork(world.actor(PRIYA)) as uow:
         media_fetch.queue_url_images(uow, world.ref("OAK_TRAY"), [f"{SITE}/later.png"])
     down = _client({f"{SITE}/later.png": httpx.ConnectError("name resolution failed")})
-    with UnitOfWork(_worker(world)) as uow:
-        assert media_fetch.fetch_pending(uow, client=down).retry == 1
+    assert media_fetch.fetch_company(world.company_id, client=down).retry == 1
     assert [r.ingest_status for r in _rows(world, "OAK_TRAY") if r.source_kind == "import_url"] == ["pending"]
     up = _client({f"{SITE}/later.png": httpx.Response(200, content=PNG_A)})
-    with UnitOfWork(_worker(world)) as uow:
-        assert media_fetch.fetch_pending(uow, client=up).stored == 1
+    assert media_fetch.fetch_company(world.company_id, client=up).stored == 1
+
+
+def test_no_transaction_is_open_while_an_image_downloads(world: World) -> None:
+    """The hosted worker has a pool of a few connections: a download must never hold one."""
+    from sqlalchemy import text
+
+    from app.core.db.engine import session_factory
+
+    with UnitOfWork(world.actor(PRIYA)) as uow:
+        media_fetch.queue_url_images(uow, world.ref("OAK_TRAY"), [f"{SITE}/watched.png"])
+    seen: list[int] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        with session_factory()() as s:  # transactions of this database idle in a transaction right now
+            seen.append(int(s.execute(text(
+                "select count(*) from pg_stat_activity where datname = current_database() "
+                "and state = 'idle in transaction' and pid <> pg_backend_pid()")).scalar() or 0))
+        return httpx.Response(200, content=PNG_A)
+
+    summary = media_fetch.fetch_company(world.company_id, client=httpx.Client(transport=httpx.MockTransport(handler)))
+    assert summary.stored == 1 and seen == [0]
