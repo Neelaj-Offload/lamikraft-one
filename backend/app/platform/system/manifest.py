@@ -32,6 +32,12 @@ def _keep_warm_job(ctx: Any, payload: dict[str, Any]) -> dict[str, Any]:
 
     origin = get_settings().public_origin.rstrip("/")
     result: dict[str, Any] = {}
+    try:  # keep the API's copy of the file store key current (also covers a worker that started before the table)
+        from app.platform.files.storage import publish_shared_credentials
+
+        result["storage_key_published"] = publish_shared_credentials()
+    except Exception as exc:  # noqa: BLE001 - reported, never raised
+        result["storage_key_published"] = type(exc).__name__
     with httpx.Client(timeout=30, follow_redirects=False, headers={"user-agent": "lamikraft-keep-warm"}) as client:
         for name, path in (("api", "/api/v1/health/live"), ("web", "/login")):
             started = time.monotonic()

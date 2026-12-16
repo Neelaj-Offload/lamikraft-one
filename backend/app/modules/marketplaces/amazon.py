@@ -53,6 +53,10 @@ MAX_ORDER_PAGES = 50
 MAX_REPORT_PAGES = 20
 MAX_REPORT_BYTES = 50 * 1024 * 1024
 _WAITING = frozenset({"PENDING", "PENDING_AVAILABILITY"})
+#: searchOrders refuses a window that ends less than 2 minutes before now ("... at least 2 minutes before current
+#: time"), which a second sync soon after the first asked for; the window starts at least this far back. Orders
+#: seen twice are harmless: an order is imported once per channel.
+ORDER_LAG = timedelta(minutes=3)
 
 
 class AmazonHTTPError(AdapterError):
@@ -140,7 +144,8 @@ class AmazonAdapter:
     # ---- orders -------------------------------------------------------------------------------------------------
     def fetch_orders(self, since: datetime | None) -> list[ExternalOrder]:
         """Orders updated since the last sync (or the last day), PII-free. Pending orders wait for a later sync."""
-        after = since or datetime.now(UTC) - timedelta(days=1)
+        now = datetime.now(UTC)
+        after = min(since or now - timedelta(days=1), now - ORDER_LAG)
         filters: dict[str, Any] = {"marketplaceIds": self._marketplace, "lastUpdatedAfter": _z(after),
                                    "includedData": "FULFILLMENT", "maxResultsPerPage": 100}
         params = dict(filters)

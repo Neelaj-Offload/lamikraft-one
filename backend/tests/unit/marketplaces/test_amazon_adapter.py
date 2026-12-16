@@ -96,6 +96,22 @@ def test_search_orders_pages_and_maps_cancelled_and_pending(settings: SimpleName
     assert all("BUYER" not in r.url.params.get("includedData", "") for r in searches)  # never PII
 
 
+def test_the_order_window_starts_at_least_three_minutes_back(settings: SimpleNamespace) -> None:
+    """A sync right after another asked for orders since a moment ago, which Amazon refuses (400)."""
+    from datetime import UTC, datetime, timedelta
+
+    calls: list[httpx.Request] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if str(request.url) == adapters.LWA_TOKEN_URL:
+            return _token(request)
+        return httpx.Response(200, json={"orders": []})
+
+    AmazonAdapter(mock_client(handle, calls)).fetch_orders(datetime.now(UTC) - timedelta(seconds=30))
+    sent = datetime.fromisoformat([r for r in calls if "/orders/" in str(r.url)][0].url.params["lastUpdatedAfter"].replace("Z", "+00:00"))
+    assert datetime.now(UTC) - sent >= timedelta(minutes=3) - timedelta(seconds=2)
+
+
 def test_throttling_is_retried_with_retry_after_then_bounded(settings: SimpleNamespace, sleeps: list[float]) -> None:
     calls: list[httpx.Request] = []
     throttled = [2]
