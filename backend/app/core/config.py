@@ -64,6 +64,11 @@ class Settings(BaseSettings):
     s3_endpoint_url: str | None = None
     s3_bucket: str | None = None
     s3_region: str | None = None
+    # explicit S3 credentials; when unset, boto3's standard AWS chain applies. Vercel does not pass AWS_* variables
+    # to a container service (the API saw none while the worker daemon did), so hosting sets these instead.
+    s3_access_key_id: str | None = None
+    s3_secret_access_key: SecretStr | None = None
+    s3_session_token: SecretStr | None = None
     max_upload_bytes: int = 26_214_400  # 25 MiB
 
     # --- ai ---------------------------------------------------------------------------------

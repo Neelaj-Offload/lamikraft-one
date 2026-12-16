@@ -145,6 +145,13 @@ def main() -> None:
 
     settings = get_settings()
     configure_logging(settings.log_level, settings.log_json)
+    try:  # the API container on Vercel receives no AWS_* variables: hand it the file store's key, sealed
+        from app.platform.files.storage import publish_shared_credentials
+
+        if publish_shared_credentials():
+            log.info("files.storage_credential_published")
+    except Exception:  # noqa: BLE001 - never stop the worker over this; the API then keeps its own chain
+        log.warning("files.storage_credential_publish_failed", exc_info=True)
     worker = Worker(concurrency=concurrency_for(settings.db_pool_size))
     signal.signal(signal.SIGINT, worker.stop)
     signal.signal(signal.SIGTERM, worker.stop)

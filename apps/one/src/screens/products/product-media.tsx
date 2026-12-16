@@ -7,6 +7,7 @@ import { PageSection } from "~/shell/page";
 import { ErrorBlock, LoadingBlock } from "~/shell/states";
 import { Badge, ButtonLink, DateText, FileField, GlassPanel, Icon, IconButton, Menu, ReasonDialog, SegmentedControl, Switch, toast, type MenuItem } from "~/ui";
 import { riseStyle } from "./motion";
+import { Photo, variantOf } from "~/ui/photo";
 
 /** Photos, packaging photos and documents of one product: add, pick the main photo, remove with a reason, bring back. */
 
@@ -62,8 +63,7 @@ function MediaCard({
     <GlassPanel as="li" padding="none" className="rise-plain flex flex-col overflow-hidden" style={{ ...riseStyle(index), opacity: item.deleted_at ? 0.72 : undefined }}>
       <div className="relative aspect-[4/3] w-full bg-sand-soft">
         {isImage ? (
-          // eslint-disable-next-line @next/next/no-img-element -- the signed-in original from the API; there are no resized variants yet
-          <img src={item.content_url!} alt={item.alt_text ?? name} loading="lazy" decoding="async" className="h-full w-full object-contain" />
+          <Photo className="h-full w-full" sources={[variantOf(item.content_url!, "medium"), item.content_url!]} alt={item.alt_text ?? name} />
         ) : (
           <div className="flex h-full w-full items-center justify-center text-ink-3">
             <Icon name={item.media_type === "document" ? "fileText" : "image"} size={28} />

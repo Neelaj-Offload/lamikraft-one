@@ -301,3 +301,35 @@ def file_inbox(company_id: uuid.UUID, *, limit: int = INBOX_BATCH) -> FetchSumma
                                                             media_type=media.media_type, origin="import")))
             summary.stored += len(created)
     return summary
+
+
+#: catalogue pictures given their thumb/medium variants per company and run
+THUMB_BATCH = 60
+
+
+def make_thumbnails(company_id: uuid.UUID, *, limit: int = THUMB_BATCH) -> int:
+    """Create the ``thumb`` (256 px) and ``medium`` (1024 px) variants of up to ``limit`` stored catalogue pictures
+    that have none, one short transaction each, so product grids load small images. Returns the pictures done."""
+    from app.platform.files.models import FileObject, FileVariant
+    from app.platform.files.variants import IMAGE_KINDS, ensure_variants
+
+    with UnitOfWork(_actor(company_id)) as uow:
+        has_thumb = exists().where(FileVariant.file_id == FileObject.id, FileVariant.variant == "thumb")
+        ids = list(uow.session.scalars(
+            select(FileObject.id).where(
+                FileObject.company_id == company_id, FileObject.kind.in_(IMAGE_KINDS), ~has_thumb,
+                FileObject.id.in_(select(M.file_id).where(M.company_id == company_id, M.file_id.is_not(None),
+                                                         M.deleted_at.is_(None))))
+            .limit(limit)))
+    done = 0
+    for file_id in ids:
+        with UnitOfWork(_actor(company_id)) as uow:
+            file = uow.session.get(FileObject, file_id)
+            if file is None:
+                continue
+            try:
+                ensure_variants(uow, file)
+            except (OSError, ValueError, AppError):
+                continue  # an unreadable picture keeps its original only; the grid falls back to it
+            done += 1
+    return done

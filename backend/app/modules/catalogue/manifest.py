@@ -35,16 +35,17 @@ def _fetch_images_job(ctx: Any, payload: dict[str, Any]) -> dict[str, Any]:
     from sqlalchemy import select
 
     from app.core.db.engine import session_factory
-    from app.modules.catalogue.media_fetch import fetch_company, file_inbox
+    from app.modules.catalogue.media_fetch import fetch_company, file_inbox, make_thumbnails
     from app.platform.org.models import Company
 
     with session_factory()() as s:
         companies = list(s.scalars(select(Company.id).where(Company.status == "active")))
-    stored = failed = retry = 0
+    stored = failed = retry = thumbs = 0
     for company_id in companies:
         for summary in (file_inbox(company_id), fetch_company(company_id)):  # inbox first: no network involved
             stored, failed, retry = stored + summary.stored, failed + summary.failed, retry + summary.retry
-    return {"stored": stored, "failed": failed, "retry": retry}
+        thumbs += make_thumbnails(company_id)  # small versions for product grids (no network beyond storage)
+    return {"stored": stored, "failed": failed, "retry": retry, "thumbnails": thumbs}
 
 
 def _on_load() -> None:

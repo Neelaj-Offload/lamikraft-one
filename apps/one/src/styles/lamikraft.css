@@ -461,3 +461,34 @@ a { color: var(--gold-strong); text-underline-offset: 3px; }
 .lk-hero > *:not(.lk-hero-img) { position: relative; z-index: 1; max-width: 58%; }
 .lk-hero-img { position: absolute; top: 0; right: 0; bottom: 0; width: 44%; height: 100%; object-fit: cover; border-radius: 0 var(--radius-xl) var(--radius-xl) 0; pointer-events: none; -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 38%); mask-image: linear-gradient(90deg, transparent 0%, #000 38%); }
 .lk-hero-stats .lk-stat { min-width: 0; }
+
+/* ---- Photo: holds its frame, shimmers while loading, resolves from a soft blur ---------------------------- */
+.lk-photo { position: relative; display: block; overflow: hidden; isolation: isolate; }
+.lk-photo > img { display: block; width: 100%; height: 100%; object-fit: contain; opacity: 0; filter: blur(10px) saturate(.9); transform: scale(1.015);
+  transition: opacity var(--duration-slow) var(--ease-out-expo), filter var(--duration-slow) var(--ease-out-expo), transform var(--duration-slow) var(--ease-out-expo); }
+.lk-photo[data-fit="cover"] > img { object-fit: cover; }
+.lk-photo[data-state="ready"] > img { opacity: 1; filter: none; transform: none; }
+.lk-photo[data-state="loading"] { background: color-mix(in srgb, var(--ink) 6%, var(--sand-soft)); }
+.lk-photo[data-state="loading"]::after { content: ""; position: absolute; inset: 0; z-index: 1; transform: translateX(-100%);
+  background: linear-gradient(100deg, transparent 20%, color-mix(in srgb, var(--surface) 55%, transparent) 50%, transparent 80%);
+  animation: lk-shimmer 1.4s var(--ease-standard) infinite; }
+
+/* ---- Route loading: a gold line draws across the top while the next screen is on its way ------------------ */
+.lk-route-progress { position: fixed; inset: 0 0 auto 0; z-index: 60; height: 3px; overflow: hidden; pointer-events: none;
+  background: color-mix(in srgb, var(--gold) 14%, transparent); }
+.lk-route-progress::before { content: ""; position: absolute; inset: 0; transform-origin: 0 50%;
+  background: linear-gradient(90deg, var(--gold-strong), var(--gold) 60%, color-mix(in srgb, var(--gold) 40%, white));
+  box-shadow: 0 1px 10px -1px color-mix(in srgb, var(--gold) 70%, transparent);
+  animation: lk-route-draw 2.4s var(--ease-out-expo) forwards, lk-route-breathe 1.2s 2.4s ease-in-out infinite alternate; }
+@keyframes lk-route-draw { from { transform: scaleX(0); } 40% { transform: scaleX(.55); } to { transform: scaleX(.86); } }
+@keyframes lk-route-breathe { from { opacity: 1; } to { opacity: .55; } }
+.lk-route-loading { animation: lk-fade var(--duration-base) var(--ease-standard) 120ms both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .lk-photo > img { transition: opacity var(--duration-fast) linear; filter: none; transform: none; }
+  .lk-photo[data-state="loading"]::after { animation: none; }
+  .lk-route-progress::before { animation: none; transform: scaleX(.6); }
+}
+:root[data-motion="reduced"] .lk-photo > img { transition: opacity var(--duration-fast) linear; filter: none; transform: none; }
+:root[data-motion="reduced"] .lk-photo[data-state="loading"]::after,
+:root[data-motion="reduced"] .lk-route-progress::before { animation: none; }

@@ -5,6 +5,7 @@ import { cx } from "@/lib/cx";
 import { EmptyState } from "~/ui/empty-state";
 import { Skeleton, SkeletonRows } from "~/ui/skeleton";
 import { Icon, type IconName } from "./icon";
+import { Photo } from "./photo";
 
 /*
  * The list workhorse. A semantic <table> from 768px; below that each row becomes a stacked card in
@@ -291,8 +292,8 @@ export function DataTable<Row>({
 export interface MediaCellProps {
   title: ReactNode;
   subtitle?: ReactNode;
-  /** A thumbnail URL (a decor swatch, a product photo). */
-  src?: string;
+  /** A thumbnail URL (a decor swatch, a product photo), or URLs tried in order (small rendition first). */
+  src?: string | readonly string[];
   /** Shown in the thumbnail square when there is no image. */
   icon?: IconName;
   className?: string;
@@ -302,10 +303,15 @@ export interface MediaCellProps {
 export function MediaCell({ title, subtitle, src, icon, className }: MediaCellProps) {
   return (
     <div className={cx("lk-table-cell-media", className)}>
-      {src ? (
-        // Thumbnails come from the API at arbitrary sizes; the 44px square does not need the image optimiser.
-        // eslint-disable-next-line @next/next/no-img-element
-        <img className="lk-table-thumb" src={src} alt="" loading="lazy" decoding="async" width={44} height={44} />
+      {src && src.length > 0 ? (
+        <Photo
+          className="lk-table-thumb"
+          sources={typeof src === "string" ? [src] : src}
+          fit="cover"
+          width={44}
+          height={44}
+          fallback={icon ? <span className="lk-table-thumb lk-table-thumb-icon" aria-hidden="true"><Icon name={icon} size={20} /></span> : null}
+        />
       ) : icon ? (
         <span className="lk-table-thumb lk-table-thumb-icon" aria-hidden="true">
           <Icon name={icon} size={20} />

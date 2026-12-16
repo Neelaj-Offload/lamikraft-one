@@ -131,6 +131,22 @@ def test_a_picture_from_a_spreadsheet_is_stored_once_and_attached_to_each_produc
         assert media_fetch.queue_image_bytes(uow, [oak], PNG_A, file_name="again.png") == 0  # already attached
 
 
+def test_stored_catalogue_pictures_get_their_thumbnails_once(world: World) -> None:
+    from app.platform.files.models import FileVariant
+
+    oak = world.ref("OAK_TRAY")
+    with UnitOfWork(world.actor(PRIYA)) as uow:
+        media_fetch.queue_image_bytes(uow, [oak], image_bytes("PNG", (600, 400)), file_name="wide.png")
+    media_fetch.file_inbox(world.company_id)
+    file_id = next(r.file_id for r in _rows_of(world, oak) if r.source_kind == "import_file")
+    assert media_fetch.make_thumbnails(world.company_id) >= 1
+    assert media_fetch.make_thumbnails(world.company_id) == 0          # nothing left to do
+    with UnitOfWork(world.actor(PRIYA)) as uow:
+        variants = {v.variant: v for v in uow.session.scalars(select(FileVariant).where(FileVariant.file_id == file_id))}
+    assert set(variants) == {"thumb", "medium"}
+    assert max(variants["thumb"].width, variants["thumb"].height) == 256
+
+
 def _is_product(world: World, pid: object) -> bool:
     from app.modules.catalogue.models import Product
 

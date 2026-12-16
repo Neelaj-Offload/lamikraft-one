@@ -10,6 +10,7 @@ import { PRODUCT_STATUS_LABEL, StandardPrice } from "./format";
 import { issueFixHref, productViewHref } from "./links";
 import { glanceItems } from "./product-views";
 import { decorSwatch } from "./swatch";
+import { Photo, variantOf } from "~/ui/photo";
 
 /** The summary answers one question: is this product ready to sell, and if not, what is missing? */
 
@@ -163,20 +164,18 @@ export function ProductSummary({ raw, product }: LoadedProduct) {
         <>
           <GlassPanel padding="none" className="rise overflow-hidden">
             <div className="relative aspect-[4/3] w-full bg-sand-soft">
-              {ownImage || swatch ? (
-                // A product photo from the API or a decor swatch built into the app; neither needs the image optimiser.
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={ownImage ? ownImage.url : swatch!.albedo}
-                  alt={ownImage ? (ownImage.alt_text ?? product.product_name) : ""}
-                  className={`h-full w-full ${ownImage ? "object-contain" : "object-cover"}`}
-                />
-              ) : (
-                <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-ink-3">
-                  <Icon name="image" size={28} />
-                  <span className="t-caption">No photo yet</span>
-                </div>
-              )}
+              <Photo
+                className="h-full w-full"
+                sources={ownImage ? [variantOf(ownImage.url, "medium"), ownImage.url] : swatch ? [swatch.albedo] : []}
+                alt={ownImage ? (ownImage.alt_text ?? product.product_name) : ""}
+                fit={ownImage ? "contain" : "cover"}
+                fallback={
+                  <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-ink-3">
+                    <Icon name="image" size={28} />
+                    <span className="t-caption">No photo yet</span>
+                  </div>
+                }
+              />
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4">
               <p className="t-caption m-0 text-ink-3">{ownImage ? "Main photo" : swatch ? "Decor swatch, not a product photo" : "Add a photo so the catalogue shows it."}</p>

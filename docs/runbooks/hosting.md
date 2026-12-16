@@ -51,6 +51,12 @@ browser ──https──> Vercel project lamikraft-one (bom1), one deployment, 
   one uvicorn process and does not migrate unless `LK_MIGRATE_ON_START=1`: run `lk db migrate` against the pooler
   before deploying a revision that adds a migration. A new api container must accept connections within ~25 s;
   migrating on start plus two uvicorn processes took 24–26 s and failed requests on 2026-12-15.
+- File storage credentials: set `LK_S3_ACCESS_KEY_ID` and `LK_S3_SECRET_ACCESS_KEY` (Supabase › Storage › S3
+  connection, the same pair as `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`). The API container receives no `AWS_*`
+  variables on Vercel (the worker daemon does), so without them every picture fails with `NoCredentialsError`
+  (2026-12-16). `LK_S3_SESSION_TOKEN` only if the pair needs one.
+- Warm instances: the worker's `system.keep_warm` job requests `/api/v1/health/live` and `/login` every 4 minutes in
+  production so an idle API or web instance is rarely cold; its result shows the status and seconds of each.
 - Free-tier limits: Vercel Hobby includes 420 GB-hours of daemon memory a month and the smallest daemon is 1 GiB, so
   the worker runs out after about 17 days (scale it with `vercel daemons scale worker bom1=0|1`); Supabase pauses a
   free project after a week without traffic. Moving to paid Railway or Vercel Pro removes both.

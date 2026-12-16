@@ -49,6 +49,7 @@ import { ActiveFilters, CategoryChips, FiltersButton } from "./catalogue-filters
 import { priceColumnFor, ProductStatusBadge, SizeText, StandardPrice } from "./format";
 import { catalogueHref, productViewHref, type CatalogueLayout } from "./links";
 import { decorSwatch } from "./swatch";
+import { Photo, variantOf } from "~/ui/photo";
 
 const SORT_LABEL: Record<string, string> = {
   relevance: "Best match first",
@@ -57,10 +58,14 @@ const SORT_LABEL: Record<string, string> = {
   "-updated_at": "Recently updated",
 };
 
-function imageFor(product: CatalogueProduct): { src: string; thumb: string; own: boolean } | null {
-  if (product.primary_image) return { src: product.primary_image.url, thumb: product.primary_image.url, own: true };
+/** Sources tried in order: a stored photo's small rendition first, then its original; a decor swatch otherwise. */
+function imageFor(product: CatalogueProduct): { card: string[]; row: string[]; own: boolean } | null {
+  if (product.primary_image) {
+    const url = product.primary_image.url;
+    return { card: [variantOf(url, "medium"), url], row: [variantOf(url, "thumb"), url], own: true };
+  }
   const swatch = decorSwatch(product.decor_no, product.decor_name, product.product_name);
-  return swatch ? { src: swatch.albedo, thumb: swatch.thumb, own: false } : null;
+  return swatch ? { card: [swatch.albedo], row: [swatch.thumb], own: false } : null;
 }
 
 function decorText(product: CatalogueProduct): string | null {
@@ -140,16 +145,17 @@ function ProductCard({ product, currency, showPrices, index }: { product: Catalo
   return (
     <GlassPanel as="article" padding="none" interactive className="rise-plain relative flex flex-col overflow-hidden" style={riseStyle(index)}>
       <div className="relative aspect-[4/3] w-full overflow-hidden bg-sand-soft">
-        {image ? (
-          // Decor swatches are build assets and product photos come from the API; neither needs the image optimiser.
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={image.src} alt="" loading="lazy" decoding="async" className={`h-full w-full ${image.own ? "object-contain" : "object-cover"}`} />
-        ) : (
-          <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-ink-3">
-            <Icon name="image" size={28} />
-            <span className="t-caption">No photo yet</span>
-          </div>
-        )}
+        <Photo
+          className="h-full w-full"
+          sources={image?.card ?? []}
+          fit={image?.own ? "contain" : "cover"}
+          fallback={
+            <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-ink-3">
+              <Icon name="image" size={28} />
+              <span className="t-caption">No photo yet</span>
+            </div>
+          }
+        />
         {quiet ? (
           <div className="absolute left-3 top-3 flex flex-wrap gap-2">
             {product.archived ? (
@@ -230,7 +236,7 @@ function tableColumns(state: ProductListState, showPrices: boolean, locale: stri
         const image = imageFor(product);
         return (
           <MediaCell
-            src={image?.thumb}
+            src={image?.row}
             icon="box"
             title={product.product_name}
             subtitle={

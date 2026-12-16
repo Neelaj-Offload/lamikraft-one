@@ -25,6 +25,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     String,
     Uuid,
     text,
@@ -115,3 +116,17 @@ class FileVariant(IdMixin, TenantMixin, Base):
         CheckConstraint("variant IN ('thumb','medium')", name="variant_values"),
         CheckConstraint("width > 0 AND height > 0", name="positive_size"),
     )
+
+
+class StorageCredential(Base):
+    """The file store's S3 key, sealed with ``LK_DATA_ENCRYPTION_KEYS`` (AES-GCM, purpose-bound). On Vercel the worker
+    daemon receives the ``AWS_*`` variables but the API container does not, so the worker publishes the key here at
+    start and the API reads it when its own environment has none. One row per store (``name``); not per company."""
+
+    __tablename__ = "files_storage_credential"
+    __tenant_rls__ = False
+
+    name: Mapped[str] = mapped_column(String(40), primary_key=True)
+    key_id: Mapped[str] = mapped_column(String(40), nullable=False)
+    blob: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

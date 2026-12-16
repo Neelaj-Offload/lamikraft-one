@@ -1,6 +1,7 @@
 """Storage backends. ``local_fs`` (``LK_STORAGE_DIR``) is the default; ``s3`` (``LK_STORAGE_BACKEND=s3``, boto3,
 any S3-compatible endpoint via ``LK_S3_ENDPOINT_URL``) implements the same ``StorageBackend`` protocol and shares its
-contract tests (moto). Credentials come from the standard AWS environment / profile chain, never from settings.
+contract tests (moto). Credentials come from ``LK_S3_ACCESS_KEY_ID`` / ``LK_S3_SECRET_ACCESS_KEY`` (and an optional
+``LK_S3_SESSION_TOKEN``) when set, otherwise from the standard AWS environment / profile chain.
 Downloads always stream through the backend: no presigned URLs.
 
 Storage keys are random (``<company_id>/<shard>/<token>``) and never derived from a filename; the backend
@@ -83,14 +84,15 @@ class S3Storage:
 
     name = "s3"
 
-    def __init__(self, bucket: str, *, endpoint_url: str | None = None, region: str | None = None, client: object | None = None) -> None:
+    def __init__(self, bucket: str, *, endpoint_url: str | None = None, region: str | None = None,
+                 credentials: dict[str, str] | None = None, client: object | None = None) -> None:
         if not bucket:
             raise NotConfigured("Set LK_S3_BUCKET to use the S3 storage backend.", code="not_configured")
         self.bucket = bucket
         if client is None:
             import boto3
 
-            client = boto3.client("s3", endpoint_url=endpoint_url or None, region_name=region or None)
+            client = boto3.client("s3", endpoint_url=endpoint_url or None, region_name=region or None, **(credentials or {}))
         self._s3 = client
 
     @staticmethod
@@ -131,6 +133,101 @@ def _missing(exc: Exception) -> bool:
     return code in {"404", "NoSuchKey", "NotFound"}
 
 
+def s3_credentials(settings: object) -> dict[str, str] | None:
+    """boto3 keyword credentials from ``LK_S3_*`` when both key parts are set; None leaves boto3's own chain."""
+    key_id = getattr(settings, "s3_access_key_id", None)
+    secret = getattr(settings, "s3_secret_access_key", None)
+    if not key_id or secret is None or not secret.get_secret_value():
+        return None
+    creds = {"aws_access_key_id": key_id, "aws_secret_access_key": secret.get_secret_value()}
+    token = getattr(settings, "s3_session_token", None)
+    if token is not None and token.get_secret_value():
+        creds["aws_session_token"] = token.get_secret_value()
+    return creds
+
+
+#: the sealed row's name and its AES-GCM associated data (binds the ciphertext to this purpose)
+SHARED_NAME = "storage.s3"
+_AAD = "files.storage_credential:storage.s3"
+
+
+def _environment_credentials() -> dict[str, str] | None:
+    """The ``AWS_*`` key this process received, if any (what boto3's environment provider would use)."""
+    key_id, secret = os.environ.get("AWS_ACCESS_KEY_ID", ""), os.environ.get("AWS_SECRET_ACCESS_KEY", "")
+    if not key_id or not secret:
+        return None
+    creds = {"aws_access_key_id": key_id, "aws_secret_access_key": secret}
+    if os.environ.get("AWS_SESSION_TOKEN"):
+        creds["aws_session_token"] = os.environ["AWS_SESSION_TOKEN"]
+    return creds
+
+
+def publish_shared_credentials() -> bool:
+    """Seal this process's S3 key into ``files_storage_credential`` for processes that do not receive it (the API
+    on Vercel). The worker calls this at start; True when a row was written or refreshed."""
+    import json
+
+    from app.core.db.engine import session_factory
+    from app.platform.files.models import StorageCredential
+    from app.platform.identity.crypto import seal
+
+    settings = get_settings()
+    creds = s3_credentials(settings) or _environment_credentials()
+    if settings.storage_backend != "s3" or creds is None:
+        return False
+    from datetime import UTC, datetime
+
+    with session_factory()() as s, s.begin():
+        row = s.get(StorageCredential, SHARED_NAME, with_for_update=True)
+        if row is not None and _unchanged(row, creds):
+            return False
+        sealed = seal(json.dumps(creds, sort_keys=True).encode(), aad=_AAD)
+        if row is None:
+            s.add(StorageCredential(name=SHARED_NAME, key_id=sealed.key_id, blob=sealed.blob, updated_at=datetime.now(UTC)))
+        else:
+            row.key_id, row.blob, row.updated_at = sealed.key_id, sealed.blob, datetime.now(UTC)
+    return True
+
+
+def _unchanged(row: object, creds: dict[str, str]) -> bool:
+    """Whether the sealed row already holds ``creds``; an unreadable row (a rotated keyring) counts as changed."""
+    import json
+
+    from app.platform.identity.crypto import Sealed, unseal
+
+    try:
+        return bool(json.loads(unseal(Sealed(row.key_id, bytes(row.blob)), aad=_AAD)) == creds)  # type: ignore[attr-defined]
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def shared_credentials() -> dict[str, str] | None:
+    """The key the worker published, unsealed; None when there is none or it cannot be read."""
+    import json
+
+    from app.core.db.engine import session_factory
+    from app.platform.files.models import StorageCredential
+    from app.platform.identity.crypto import Sealed, unseal
+
+    try:
+        with session_factory()() as s:
+            row = s.get(StorageCredential, SHARED_NAME)
+            if row is None:
+                return None
+            value = json.loads(unseal(Sealed(row.key_id, bytes(row.blob)), aad=_AAD))
+    except Exception:  # noqa: BLE001 - no table yet, no row, a rotated keyring: fall back to boto3's own chain
+        return None
+    return {k: str(v) for k, v in value.items() if k in {"aws_access_key_id", "aws_secret_access_key", "aws_session_token"}}
+
+
+def _credentials_for(settings: object) -> dict[str, str] | None:
+    """Explicit ``LK_S3_*`` first, then boto3's environment, then the key the worker published."""
+    explicit = s3_credentials(settings)
+    if explicit is not None or _environment_credentials() is not None:
+        return explicit
+    return shared_credentials()
+
+
 _lock = threading.Lock()
 _backend: StorageBackend | None = None
 
@@ -141,7 +238,12 @@ def get_storage() -> StorageBackend:
         if _backend is None:
             settings = get_settings()
             if settings.storage_backend == "s3":
-                _backend = S3Storage(settings.s3_bucket or "", endpoint_url=settings.s3_endpoint_url, region=settings.s3_region)
+                creds = _credentials_for(settings)
+                backend = S3Storage(settings.s3_bucket or "", endpoint_url=settings.s3_endpoint_url,
+                                    region=settings.s3_region, credentials=creds)
+                if creds is None and _environment_credentials() is None:
+                    return backend  # no key yet (the worker may not have published it): look again next time
+                _backend = backend
             else:
                 _backend = LocalFsStorage(settings.storage_dir)
         return _backend
