@@ -864,3 +864,24 @@ items, 1,327 pieces, matching the import. The authenticator step on `inventory.o
 stopped at sign-in: "Amazon sign-in failed (401) Client authentication failed" (LWA `invalid_client`), so no orders were
 read and no stock was sent. The client secret supplied did not have the `amzn1.oa2-cs.v1.` shape (79 characters
 instead of 80); a current secret from Seller Central › Develop Apps is needed in `LK_AMAZON_LWA_CLIENT_SECRET`.
+
+**Amazon live, stock sent (2026-12-16):** with the client secret corrected (the supplied value had lost the hyphen in
+`amzn1.oa2-cs.v1.`), the first live sync read the product type of all 196 pushable listings and sent Kolkata stock to
+all of them, 1,246 pieces, no refusals. A later sync failed searchOrders (400, window ending under 2 minutes before
+now); the order window now starts at least three minutes back (`ORDER_LAG`, test added).
+
+**Pictures and speed (2026-12-16):** every picture failed with `NoCredentialsError`: Vercel passes no `AWS_*`
+variables to the API container (the worker daemon gets them), so the API could not read the file store. The worker
+now seals the store's key into `files_storage_credential` (migration 0042, AES-GCM under `LK_DATA_ENCRYPTION_KEYS`)
+at start and every 4 minutes; the API reads it when its environment has none (`LK_S3_*` also accepted). The picture
+job makes thumb/medium renditions of catalogue pictures (60 per run) and grids, the product page and the gallery ask
+for them first. `system.keep_warm` requests the API and `/login` every 4 minutes. Route loading screen and photo
+loading states added. Migration 0042 was applied by one API start with `LK_MIGRATE_ON_START=1` (this PC could not
+reach the database), then the variable was removed.
+
+| Check | Result |
+|---|---|
+| Unit + contract (Linux) | all passed |
+| Files, storage, pictures, credential round-trip (Linux) | 46 passed |
+| Amazon adapter unit | 11 passed |
+| Web: tsc, eslint, vitest | clean, 111 passed |
