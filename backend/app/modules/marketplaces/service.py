@@ -579,6 +579,11 @@ def _push_listings(uow: UnitOfWork, ch: MarketplaceChannel, adapter: Any, summar
             MarketplaceListing.is_active.is_(True))):
         state, quantity = stock_state(_free(uow, ln.product_id, ch.warehouse_id), Decimal(ch.flag_below),
                                       Decimal(ch.pause_below))
+        if ln.stock_state != state:
+            # ok <-> low <-> paused: the low-stock inbox notice (ops.marketplace_low_stock) re-reads the product's listings
+            uow.emit("marketplaces.listing.stock_state_changed", aggregate_id=ln.id, aggregate_version=None, payload={
+                "channel_id": str(ch.id), "listing_id": str(ln.id), "product_id": str(ln.product_id),
+                "channel_sku": ln.channel_sku, "from_state": ln.stock_state, "to_state": state, "quantity": _fmt(quantity)})
         ln.stock_state = state
         if only_changed and ln.last_push_error is None and ln.last_pushed_qty is not None \
                 and Decimal(ln.last_pushed_qty) == quantity:

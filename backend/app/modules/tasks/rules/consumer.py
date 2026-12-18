@@ -254,6 +254,12 @@ EXPENSES_TRIGGERS: dict[str, tuple[str, str]] = {
     for name in ("expenses.claim.submitted", "expenses.claim.approved", "expenses.claim.rejected", "expenses.claim.paid")
 }
 
+#: meeting of 2026-12-08 (events.md §4, slice 7): a product low on the marketplaces asks operations to plan the next run
+MARKETPLACE_TRIGGERS: dict[str, tuple[str, str]] = {
+    "marketplaces.listing.stock_state_changed": ("app.modules.marketplaces.rules.on_stock_state_event",
+                                                 "ops.marketplace_low_stock"),
+}
+
 
 def _on_party_updated_with_follow_up(uow: UnitOfWork, event: DomainEvent, cache: SourceCache) -> Iterator[IssueOutcome | None]:
     """Owner, status or restore changes also re-derive the lead's follow-up (assignee, scope, closure)."""
@@ -264,6 +270,7 @@ def _on_party_updated_with_follow_up(uow: UnitOfWork, event: DomainEvent, cache:
 TRIGGERS: dict[str, Trigger] = {
     **{name: _module_trigger(path) for name, (path, _family) in CRM_TRIGGERS.items()},
     **{name: _module_trigger(path) for name, (path, _family) in EXPENSES_TRIGGERS.items()},
+    **{name: _module_trigger(path) for name, (path, _family) in MARKETPLACE_TRIGGERS.items()},
     **{name: _module_trigger(path) for name, (path, _family) in SLICE4_TRIGGERS.items()},
     **{name: _module_trigger(path) for name, (path, _families) in SLICE5_TRIGGERS.items()},
     **{name: _on_quote for name in QUOTE_EVENTS},
@@ -293,6 +300,7 @@ EVENT_FAMILIES: dict[str, tuple[str, ...]] = {
     "parties.party.updated": ("sales.customer_changes", "sales.lead_follow_up"),
     **{name: (family,) for name, (_path, family) in CRM_TRIGGERS.items()},
     **{name: (family,) for name, (_path, family) in EXPENSES_TRIGGERS.items()},
+    **{name: (family,) for name, (_path, family) in MARKETPLACE_TRIGGERS.items()},
     "identity.membership.activated": ("common.onboarding",),
     "identity.membership.deactivated": ("common.offboarding",),
     **{name: (family,) for name, (_path, family) in SLICE4_TRIGGERS.items()},

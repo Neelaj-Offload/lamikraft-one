@@ -160,6 +160,56 @@ def test_low_stock_rules_flag_and_pause_the_push(inv_world: InvWorld) -> None:
         rules(Decimal(20), Decimal(10), person=MEERA)
 
 
+def test_low_stock_asks_operations_to_plan_the_next_run_and_clears_itself(inv_world: InvWorld) -> None:
+    """Meeting 2026-12-08: below the flag level the product needs its next production run. One inbox item per product,
+    offered to the members who run the channels (management, operations), closing itself once stock is back to ok."""
+    from app.modules.tasks.models import Task, TaskCandidate
+    from tests.support import drain
+
+    w = inv_world
+    ch = _channel(w, "pepperfry")
+    _map(w, ch.id, "PF-MT", "MAPLE_TRIVET")
+    free = Decimal(_listing(w, ch.id, "PF-MT").free_quantity)
+
+    def rules_and_sync(flag: Decimal, pause: Decimal) -> None:
+        with UnitOfWork(w.actor(SAHIL)) as uow:
+            version = mk.get_channel(uow, ch.id).version
+            mk.update_channel(uow, ch.id, mk.ChannelUpdate(expected_version=version, flag_below=flag, pause_below=pause))
+        with UnitOfWork(w.actor(RAVI)) as uow:
+            mk.sync_channel(uow, ch.id)
+        drain()
+
+    def plan_tasks(*states: str) -> list[Task]:
+        with w.system() as uow:
+            rows = list(uow.session.scalars(select(Task).where(
+                Task.kind == "marketplace_low_stock", Task.primary_ref_id == w.ref("MAPLE_TRIVET"),
+                Task.state.in_(states))))
+            for row in rows:
+                uow.session.expunge(row)
+        return rows
+
+    rules_and_sync(Decimal(10), Decimal(5))
+    assert plan_tasks("open", "in_progress") == []  # enough stock: nothing to plan
+
+    rules_and_sync(free + 1, Decimal(0))  # below the flag level
+    [task] = plan_tasks("open", "in_progress")
+    assert task.title.startswith("Plan more ") and task.title.endswith("low on Pepperfry")
+    assert task.facts["listings"] == [{"channel": "Pepperfry", "sku": "PF-MT", "state": "low_stock",
+                                       "quantity": format(free.normalize(), "f")}]
+    with w.system() as uow:
+        candidates = set(uow.session.scalars(select(TaskCandidate.user_id).where(TaskCandidate.task_id == task.id)))
+    assert {w.user_id(SAHIL), w.user_id(RAVI)} <= candidates and w.user_id(MEERA) not in candidates
+
+    rules_and_sync(free + 1, free + 1)  # paused: still the same single item
+    [again] = plan_tasks("open", "in_progress")
+    assert again.id == task.id and again.facts["paused"] == 1
+
+    rules_and_sync(Decimal(10), Decimal(5))  # back to ok: the item closes by itself
+    assert plan_tasks("open", "in_progress") == []
+    [closed] = plan_tasks("done")
+    assert closed.id == task.id
+
+
 # ---- settlement reports ---------------------------------------------------------------------------------------------
 def _upload(w: InvWorld, person: str, name: str, data: bytes | None = None) -> object:
     return upload_file(w.actor(person), data if data is not None else (FIXTURES / name).read_bytes(), name, purpose="import")

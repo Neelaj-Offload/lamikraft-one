@@ -193,6 +193,7 @@ slice in which the consumer arrives when later than the emitter).
 | `sales.proforma.created` / `.issued` / `.cancelled` | 1 | 7 | proforma_id, pi_number, quote_id, party_id | — (activity feed) |
 | `marketplaces.order.imported` | 1 | 7 | channel_id, order_id, status | — |
 | `marketplaces.sync.completed` | 1 | 7 | channel_id, orders_posted, orders_held | — |
+| `marketplaces.listing.stock_state_changed` | 1 | 7 | channel_id, listing_id, product_id, channel_sku, from_state, to_state, quantity | tasks.rules (ops.marketplace_low_stock) |
 | `marketplaces.settlement.imported` | 1 | 7 | channel_id, settlement_id, parser, line_count, unmapped_count | — |
 | `sales.sample.delivered` | 1 | 2 | sample_id, evidence_kind | tasks.rules (sales.samples: PREPARE_FOLLOWUP recommendation) |
 | `sales.sample.feedback_recorded` / `.closed` | 1 | 2 | sample_id | tasks.rules |
@@ -360,6 +361,7 @@ amount, the description or a rejection reason.
 | 5 | fin.invoice_suggestions, fin.invoice_approvals, fin.overdue_invoices, fin.unallocated_receipts, fin.accounting_sync, mgmt.margin_exceptions (mgmt.financial_visibility: not built) | §3.11 events |
 | 7 | sales.lead_follow_up (one open "Follow up with …" task per lead for its owner, due on the next follow-up date) | `parties.activity.logged`, `parties.lead.stage_changed`, `parties.party.archived` |
 | 7 | sales.catalogue_changes (December scope L1: one dismissible "Catalogue changed: …" item per sales user per product per day, coalesced; origins import, seed and migration notify nobody) | `catalogue.product.created`, `.updated` (name, size, decor, design no, specification), `.archived`, `catalogue.media.uploaded`, `.deleted`, `.primary_changed` |
+| 7 | ops.marketplace_low_stock (meeting 2026-12-08: one "Low on the marketplaces: …" item per product while any active listing is below the channel's flag level, offered to the members who run the channels so the next production run is planned; closes itself when every listing is back to ok) | `marketplaces.listing.stock_state_changed` |
 | 8 | fin.expense_claims (a submitted claim asks the members who may approve it, never its claimant; an approved claim asks the members who may pay it) | `expenses.claim.submitted`, `.approved`, `.rejected`, `.paid` |
 
 Rules treat events as triggers and re-read authoritative state; a stale `aggregate_version` is ignored; replays and
