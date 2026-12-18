@@ -937,5 +937,11 @@ Migrations 0043 and 0044 (one head).
 - No platform was called: the quick push was tested against mocked Flipkart HTTP; Amazon is the only live channel today.
 - The full backend suite (all integration areas) was not run; the areas above cover every module touched.
 - e2e (Playwright) not run (it drives `apps/web`).
-- Not deployed: the hosted app still runs §21. Deploying needs `lk db migrate` on the hosted database (0043, 0044)
-  before `vercel deploy --prod`, and `main` fast-forwarded and pushed.
+
+**Released (2026-12-18)** on the owner's instruction: `main` fast-forwarded to `6e2a532` and pushed to GitHub; hosted
+database `lamikraft_one` migrated 0042 → 0043 → 0044 over the session pooler (`D:\lk-wt\hosted-migrate-dec8.log`); then
+`vercel deploy --prod` from a clean `git archive main` (`D:\lk-wt\deploy-7q`, deployment `dpl_4YkhQdUGiBPRtXP2BL1JAwDRhu9A`,
+aliased to https://lamikraft-one.vercel.app; log `D:\lk-wt\hosted-deploy-dec8.log`). `GET /api/v1/health/ready` →
+database, migrations, worker `ok`; `GET /api/v1/inventory/stock-by-stage.csv` without a session → 401. No backup was
+taken before migrating (both migrations only add a nullable column and an index; their downgrades drop them). Not
+checked signed in on the hosted app.

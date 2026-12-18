@@ -42,7 +42,8 @@ the 18 test files that import Hypothesis: Smart App Control blocks its native DL
 "Lamikraft ERP"). Their transcripts carried seven points the summaries dropped; all are built on `lane/crm-leads`
 (BUILD_STATE §22, migrations 0043–0044): immediate stock push to every live marketplace, a low-stock "plan the next
 run" inbox item, the yield calculator in the legacy cut-list format, a stock report download, Price lists off the menu,
-challans issued as Crown or Panel Art, and a GST bill for a registered marketplace buyer. Not yet on `main` or hosted.
+challans issued as Crown or Panel Art, and a GST bill for a registered marketplace buyer. Released the same day
+(`main` 6e2a532, hosted database at 0044, Vercel production).
 
 ## TL;DR — is the app finished?
 
