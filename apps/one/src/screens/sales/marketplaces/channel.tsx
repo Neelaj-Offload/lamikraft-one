@@ -10,6 +10,7 @@ import { useSession } from "@/lib/session/context";
 import {
   createListing,
   MARKETPLACE_INVALIDATE,
+  raiseGstBill,
   simulateOrder,
   syncChannel,
   updateChannel,
@@ -40,6 +41,7 @@ import {
   TabPanel,
   Tabs,
   TextField,
+  TextLink,
   toast,
   type Column,
 } from "~/ui";
@@ -113,7 +115,11 @@ function Loaded({ channel }: { channel: ChannelDetail }) {
   const canSimulate = channel.capabilities.simulate?.allowed === true;
   const [editing, setEditing] = useState<Listing | null>(null);
   const [moving, setMoving] = useState(0);
+  const [billing, setBilling] = useState<MarketplaceOrder | null>(null);
   const blocked = blockedListings(channel.listings);
+  // meeting 2026-12-08: a registered (GST) buyer gets the company's own bill, raised by finance in Tally's series
+  const canBill = permissionKeys.has(GST_BILL);
+  const showBills = canBill || channel.orders.some((o) => o.invoice_id);
 
   const sync = useMutation({
     mutationFn: () => syncChannel(channel.id),
@@ -245,6 +251,24 @@ function Loaded({ channel }: { channel: ChannelDetail }) {
           </span>
         ),
     },
+    ...(showBills
+      ? [
+          {
+            key: "bill",
+            header: "GST bill",
+            cell: (o: MarketplaceOrder) =>
+              o.invoice_id ? (
+                <TextLink href={`/finance/invoices/${o.invoice_id}` as Route}>Open the bill</TextLink>
+              ) : canBill && o.status === "posted" ? (
+                <Button size="sm" variant="secondary" onPress={() => setBilling(o)}>
+                  Raise GST bill
+                </Button>
+              ) : (
+                <span className="text-ink-3">Not needed</span>
+              ),
+          } satisfies Column<MarketplaceOrder>,
+        ]
+      : []),
   ];
 
   return (
@@ -393,6 +417,7 @@ function Loaded({ channel }: { channel: ChannelDetail }) {
       {mapping > 0 ? <MapProductDialog key={mapping} channel={channel} onClose={() => setMapping(0)} /> : null}
       {simulating > 0 ? <SimulateDialog key={simulating} channel={channel} onClose={() => setSimulating(0)} /> : null}
       {moving > 0 ? <WarehouseDialog key={moving} channel={channel} onClose={() => setMoving(0)} /> : null}
+      {billing ? <GstBillDialog key={billing.id} channel={channel} order={billing} onClose={() => setBilling(null)} /> : null}
       {editing ? <EditListingDialog key={editing.id} channel={channel} listing={editing} onClose={() => setEditing(null)} /> : null}
     </Page>
   );
@@ -585,6 +610,101 @@ function SimulateDialog({ channel, onClose }: { channel: ChannelDetail; onClose:
           <TextField label="Quantity" inputMode="numeric" value={quantity} onChange={setQuantity} maxLength={4} />
         </div>
       )}
+    </Modal>
+  );
+}
+
+const GST_BILL = "finance.invoice.create";
+
+/**
+ * The company's GST bill for a registered buyer: the marketplace already billed the order, but a buyer with a GSTIN gets
+ * the company's own bill. The buyer is found by GSTIN or added as a customer; a draft invoice opens with the order's
+ * items at the prices entered here (before GST, which is added on issue); finance approves and issues it in Tally's series.
+ */
+function GstBillDialog({ channel, order, onClose }: { channel: ChannelDetail; order: MarketplaceOrder; onClose: () => void }) {
+  const refresh = useRefresh();
+  const [buyer, setBuyer] = useState({ name: "", gstin: "", address: "", city: "", state: "", pin: "" });
+  const billed = order.lines.flatMap((line, index) => (line.product_id ? [{ index, line }] : []));
+  const [prices, setPrices] = useState<Record<number, string>>({});
+  const [errors, setErrors] = useState<string | null>(null);
+  const set = (key: keyof typeof buyer) => (value: string) => setBuyer((b) => ({ ...b, [key]: value }));
+  const ready = buyer.name.trim() && buyer.gstin.trim() && billed.length > 0 && billed.every(({ index }) => Number(prices[index] ?? "0") > 0);
+  const run = useMutation({
+    mutationFn: () =>
+      raiseGstBill(order.id, {
+        buyer_name: buyer.name.trim(),
+        gstin: buyer.gstin.trim(),
+        address_line: buyer.address.trim() || null,
+        city: buyer.city.trim() || null,
+        state: buyer.state.trim() || null,
+        postal_code: buyer.pin.trim() || null,
+        lines: billed.map(({ index }) => ({ index, unit_price: prices[index] ?? "0" })),
+      }),
+    onSuccess: async (bill) => {
+      await refresh();
+      toast.success(`Draft bill opened for ${order.external_order_id}`, {
+        description: bill.party_created ? "The buyer was added as a customer. Finance approves and issues it." : "Finance approves and issues it.",
+      });
+      onClose();
+    },
+    onError: (e) => setErrors(problem(e)),
+  });
+  return (
+    <Modal
+      isOpen
+      onOpenChange={(open) => (open ? undefined : onClose())}
+      size="md"
+      title={`GST bill for ${order.external_order_id}`}
+      description={`${channel.name} billed this order already. Raise the company's own bill only for a buyer registered for GST.`}
+      actions={
+        <>
+          <Button variant="ghost" onPress={onClose}>
+            Cancel
+          </Button>
+          <Button isDisabled={!ready} loading={run.isPending} onPress={() => run.mutate()}>
+            Open the draft bill
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        {errors ? (
+          <Banner tone="ember" title="The bill was not opened.">
+            {errors}
+          </Banner>
+        ) : null}
+        <TextField label="Buyer's registered name" isRequired value={buyer.name} onChange={set("name")} maxLength={200} />
+        <TextField
+          label="GSTIN"
+          isRequired
+          value={buyer.gstin}
+          onChange={(value) => set("gstin")(value.toUpperCase())}
+          maxLength={15}
+          help="A buyer already on record with this GSTIN is used; otherwise they are added as a customer."
+        />
+        <TextField label="Billing address" optional value={buyer.address} onChange={set("address")} maxLength={200} />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <TextField label="City" optional value={buyer.city} onChange={set("city")} maxLength={120} />
+          <TextField label="State" optional value={buyer.state} onChange={set("state")} maxLength={120} />
+          <TextField label="PIN code" optional value={buyer.pin} onChange={set("pin")} maxLength={20} />
+        </div>
+        {billed.length === 0 ? (
+          <p className="t-body text-ink-2">No item in this order is mapped to a product, so there is nothing to bill.</p>
+        ) : (
+          billed.map(({ index, line }) => (
+            <DecimalField
+              key={index}
+              label={`${line.quantity} × ${line.sku}: price per piece before GST`}
+              prefix="₹"
+              maxFractionDigits={2}
+              isRequired
+              value={prices[index] ?? ""}
+              onChange={(value) => setPrices((p) => ({ ...p, [index]: value }))}
+              help={typeof line.title === "string" ? line.title : undefined}
+            />
+          ))
+        )}
+      </div>
     </Modal>
   );
 }

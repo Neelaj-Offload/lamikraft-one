@@ -141,6 +141,8 @@ class OrderRead(BaseModel):
     attention_reason: str | None
     posting_id: uuid.UUID | None
     is_demo: bool
+    #: the company GST bill raised for a registered buyer (a finance invoice), if any
+    invoice_id: uuid.UUID | None = None
 
 
 class ChannelRead(BaseModel):
@@ -344,7 +346,7 @@ def _listing_read(uow: UnitOfWork, ln: MarketplaceListing, warehouse_id: uuid.UU
 def _order_read(o: MarketplaceOrder) -> OrderRead:
     return OrderRead(id=o.id, channel_id=o.channel_id, external_order_id=o.external_order_id, ordered_at=o.ordered_at,
                      status=o.status, lines=list(o.lines), attention_reason=o.attention_reason,  # type: ignore[arg-type]
-                     posting_id=o.posting_id, is_demo=o.is_demo)
+                     posting_id=o.posting_id, is_demo=o.is_demo, invoice_id=o.invoice_id)
 
 
 # ---- reads ---------------------------------------------------------------------------------------------------

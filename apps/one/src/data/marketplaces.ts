@@ -36,6 +36,8 @@ export type StockState = NonNullable<Listing["stock_state"]>;
 export type SettlementParser = "amazon" | "flipkart" | "generic";
 export type MarketplaceSetup = S["MarketplaceSetup"];
 export type SettlementFetchResult = S["SettlementFetchResult"];
+export type GstBillCreate = S["GstBillCreate"];
+export type GstBillRead = S["GstBillRead"];
 
 const BASE = "/api/v1/marketplaces";
 const channelPath = (id: string): `/api/v1/${string}` => `${BASE}/channels/${encodeURIComponent(id)}`;
@@ -94,6 +96,11 @@ export function updateListing(
 
 export function simulateOrder(id: string, body: { channel_sku: string; quantity: number }, client: ApiClient = api) {
   return requestUntyped<MarketplaceOrder>(client, "post", `${channelPath(id)}/simulate-order`, { body });
+}
+
+/** The company's GST bill for a registered buyer of a posted order: a draft invoice in Tally's series (finance only). */
+export function raiseGstBill(orderId: string, body: GstBillCreate, client: ApiClient = api) {
+  return requestUntyped<GstBillRead>(client, "post", `${BASE}/orders/${encodeURIComponent(orderId)}/gst-bill`, { body });
 }
 
 export function syncChannel(id: string, client: ApiClient = api) {

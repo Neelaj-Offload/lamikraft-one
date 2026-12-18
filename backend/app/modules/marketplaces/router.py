@@ -9,6 +9,7 @@ from fastapi import APIRouter, Response
 
 from app.core.http.authz_decl import requires
 from app.core.http.deps import Actor
+from app.modules.marketplaces import gst_bill as gb
 from app.modules.marketplaces import service as svc
 from app.modules.marketplaces import settlements as st
 from app.platform.uow import UnitOfWork
@@ -65,6 +66,15 @@ def simulate_order(actor: Actor, channel_id: uuid.UUID, body: svc.SimulatedOrder
     """Demo: an order arrives for one listing and takes its stock out."""
     with UnitOfWork(actor) as uow:
         return svc._order_read(svc.simulate_order(uow, channel_id, body))
+
+
+@router.post("/orders/{order_id}/gst-bill", status_code=201, openapi_extra=requires(gb.INVOICE_CREATE, gb.READ))
+def raise_gst_bill(actor: Actor, order_id: uuid.UUID, body: gb.GstBillCreate) -> gb.GstBillRead:
+    """The company's own GST bill for a registered buyer of a posted order: finds the buyer by GSTIN or adds them as a
+    domestic customer, then opens a draft invoice (Tally's series on issue) with the order's lines at the taxable
+    prices given. Once per order; a cancelled bill frees it (409 ``already_billed`` otherwise)."""
+    with UnitOfWork(actor) as uow:
+        return gb.raise_gst_bill(uow, order_id, body)
 
 
 @router.post("/channels/{channel_id}/sync", openapi_extra=requires(svc.RUN))

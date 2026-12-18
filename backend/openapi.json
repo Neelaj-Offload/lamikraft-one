@@ -21362,6 +21362,147 @@
         "title": "GroupRead",
         "type": "object"
       },
+      "GstBillCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "address_line": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address Line"
+          },
+          "buyer_name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Buyer Name",
+            "type": "string"
+          },
+          "city": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
+          "gstin": {
+            "title": "Gstin",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/GstBillLine"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Lines",
+            "type": "array"
+          },
+          "postal_code": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Postal Code"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          }
+        },
+        "required": [
+          "buyer_name",
+          "gstin",
+          "lines"
+        ],
+        "title": "GstBillCreate",
+        "type": "object"
+      },
+      "GstBillLine": {
+        "additionalProperties": false,
+        "properties": {
+          "index": {
+            "maximum": 499.0,
+            "minimum": 0.0,
+            "title": "Index",
+            "type": "integer"
+          },
+          "unit_price": {
+            "examples": [
+              "5760.00"
+            ],
+            "pattern": "^-?\\d{1,14}(\\.\\d{1,6})?$",
+            "title": "Unit Price",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "unit_price"
+        ],
+        "title": "GstBillLine",
+        "type": "object"
+      },
+      "GstBillRead": {
+        "properties": {
+          "invoice_id": {
+            "format": "uuid",
+            "title": "Invoice Id",
+            "type": "string"
+          },
+          "invoice_path": {
+            "title": "Invoice Path",
+            "type": "string"
+          },
+          "order_id": {
+            "format": "uuid",
+            "title": "Order Id",
+            "type": "string"
+          },
+          "party_created": {
+            "title": "Party Created",
+            "type": "boolean"
+          },
+          "party_id": {
+            "format": "uuid",
+            "title": "Party Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "order_id",
+          "invoice_id",
+          "invoice_path",
+          "party_id",
+          "party_created"
+        ],
+        "title": "GstBillRead",
+        "type": "object"
+      },
       "GstSplitRead": {
         "description": "Place of supply and the CGST/SGST or IGST split of the invoice tax (December scope L5). ``stored`` is true once\nissued (frozen with the invoice); a draft shows what issue would store with today's data.",
         "properties": {
@@ -32024,6 +32165,18 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "invoice_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Id"
           },
           "is_demo": {
             "title": "Is Demo",
@@ -88852,6 +89005,67 @@
           "kind": "permission",
           "permissions": [
             "marketplaces.channel.manage"
+          ]
+        }
+      }
+    },
+    "/api/v1/marketplaces/orders/{order_id}/gst-bill": {
+      "post": {
+        "description": "The company's own GST bill for a registered buyer of a posted order: finds the buyer by GSTIN or adds them as a\ndomestic customer, then opens a draft invoice (Tally's series on issue) with the order's lines at the taxable\nprices given. Once per order; a cancelled bill frees it (409 ``already_billed`` otherwise).",
+        "operationId": "marketplaces_raise_gst_bill",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Order Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GstBillCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GstBillRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Raise Gst Bill",
+        "tags": [
+          "marketplaces"
+        ],
+        "x-authz": {
+          "kind": "permission",
+          "permissions": [
+            "finance.invoice.create",
+            "marketplaces.channel.read"
           ]
         }
       }

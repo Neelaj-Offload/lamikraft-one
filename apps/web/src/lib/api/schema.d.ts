@@ -5394,6 +5394,28 @@ export interface paths {
         patch: operations["marketplaces_update_listing"];
         trace?: never;
     };
+    "/api/v1/marketplaces/orders/{order_id}/gst-bill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Raise Gst Bill
+         * @description The company's own GST bill for a registered buyer of a posted order: finds the buyer by GSTIN or adds them as a
+         *     domestic customer, then opens a draft invoice (Tally's series on issue) with the order's lines at the taxable
+         *     prices given. Once per order; a cancelled bill frees it (409 ``already_billed`` otherwise).
+         */
+        post: operations["marketplaces_raise_gst_bill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/marketplaces/settlements/template.csv": {
         parameters: {
             query?: never;
@@ -16377,6 +16399,55 @@ export interface components {
             /** Warnings */
             warnings: string[];
         };
+        /** GstBillCreate */
+        GstBillCreate: {
+            /** Address Line */
+            address_line?: string | null;
+            /** Buyer Name */
+            buyer_name: string;
+            /** City */
+            city?: string | null;
+            /** Gstin */
+            gstin: string;
+            /** Lines */
+            lines: components["schemas"]["GstBillLine"][];
+            /** Postal Code */
+            postal_code?: string | null;
+            /** State */
+            state?: string | null;
+        };
+        /** GstBillLine */
+        GstBillLine: {
+            /** Index */
+            index: number;
+            /**
+             * Unit Price
+             * @example 5760.00
+             */
+            unit_price: string;
+        };
+        /** GstBillRead */
+        GstBillRead: {
+            /**
+             * Invoice Id
+             * Format: uuid
+             */
+            invoice_id: string;
+            /** Invoice Path */
+            invoice_path: string;
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /** Party Created */
+            party_created: boolean;
+            /**
+             * Party Id
+             * Format: uuid
+             */
+            party_id: string;
+        };
         /**
          * GstSplitRead
          * @description Place of supply and the CGST/SGST or IGST split of the invoice tax (December scope L5). ``stored`` is true once
@@ -19940,6 +20011,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Invoice Id */
+            invoice_id?: string | null;
             /** Is Demo */
             is_demo: boolean;
             /** Lines */
@@ -41756,6 +41829,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChannelDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    marketplaces_raise_gst_bill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GstBillCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GstBillRead"];
                 };
             };
             /** @description Validation Error */

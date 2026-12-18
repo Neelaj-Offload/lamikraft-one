@@ -112,9 +112,12 @@ class MarketplaceOrder(TenantEntity, Base):
         Uuid(as_uuid=True), ForeignKey("inventory_stock_posting.id", ondelete="RESTRICT"), nullable=True
     )
     is_demo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    #: the company GST bill raised for a registered buyer (finance invoice; meeting 2026-12-08), billed once
+    invoice_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
 
     __table_args__ = (
         UniqueConstraint("company_id", "channel_id", "external_order_id", name="uq_marketplaces_order_external"),
+        Index("ix_marketplaces_order_invoice", "company_id", "invoice_id"),
         Index("ix_marketplaces_order_channel_time", "company_id", "channel_id", "ordered_at"),
         CheckConstraint("status IN ('posted','needs_attention','cancelled')", name="status_values"),
         CheckConstraint("(status = 'posted') = (posting_id IS NOT NULL)", name="posting_when_posted"),
