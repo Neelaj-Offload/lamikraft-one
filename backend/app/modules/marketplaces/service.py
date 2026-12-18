@@ -567,6 +567,74 @@ def simulate_order(uow: UnitOfWork, channel_id: uuid.UUID, data: SimulatedOrder)
 
 
 # ---- sync --------------------------------------------------------------------------------------------------------
+def _push_listings(uow: UnitOfWork, ch: MarketplaceChannel, adapter: Any, summary: SyncSummary, *,
+                   only_changed: bool) -> None:
+    """Send each push-enabled listing's quantity through the channel's low-stock rules.
+
+    ``only_changed`` sends just the listings whose quantity differs from the last one sent (or whose last send failed):
+    the quick push after a stock movement, so one order lowers every other channel at once without re-sending the
+    whole catalogue."""
+    for ln in uow.session.scalars(select(MarketplaceListing).where(
+            MarketplaceListing.channel_id == ch.id, MarketplaceListing.push_stock.is_(True),
+            MarketplaceListing.is_active.is_(True))):
+        state, quantity = stock_state(_free(uow, ln.product_id, ch.warehouse_id), Decimal(ch.flag_below),
+                                      Decimal(ch.pause_below))
+        ln.stock_state = state
+        if only_changed and ln.last_push_error is None and ln.last_pushed_qty is not None \
+                and Decimal(ln.last_pushed_qty) == quantity:
+            continue
+        if ch.mode == "live" and ch.kind == "amazon" and not (ln.product_type or "").strip():
+            # a live Amazon push needs the product type: read it from Amazon once and keep it on the listing
+            try:
+                found = adapter.get_product_type(ln.channel_sku)
+            except AdapterError as exc:
+                ln.last_push_error = str(exc)[:500]
+                summary.push_errors.append(f"{ln.channel_sku}: {exc}")
+                continue
+            if found:
+                ln.product_type = found[:80]
+                ln.updated_at = uow.now()
+        try:
+            adapter.push_quantity(ln.channel_sku, int(quantity), product_type=ln.product_type, external_id=ln.external_id)
+            ln.last_pushed_qty, ln.last_pushed_at, ln.last_push_error = quantity, uow.now(), None
+            summary.listings_pushed += 1
+        except PushSkipped as exc:
+            ln.last_push_error = f"Not sent: {exc}"[:500]
+            summary.push_skipped.append(f"{ln.channel_sku}: {exc}")
+        except AdapterError as exc:
+            ln.last_push_error = str(exc)[:500]
+            summary.push_errors.append(f"{ln.channel_sku}: {exc}")
+
+
+def push_changed_stock(uow: UnitOfWork, channel_id: uuid.UUID, *, client: httpx.Client | None = None) -> SyncSummary:
+    """The quick push (no order fetch): send the listings whose free quantity changed since they were last sent.
+
+    Queued for each live channel when stock moves in its warehouse (``on_stock_moved``), so an order on one
+    marketplace lowers the same product on every other marketplace at once instead of at their next 15-minute sync
+    (meeting of 2026-12-08: "jaise hi stock kam ho raha hai, sab jagah stock kam ho")."""
+    uow.actor.require(RUN)
+    ch = _channel(uow, channel_id, lock=True)
+    summary = SyncSummary(channel_id=ch.id, mode=ch.mode, orders_fetched=0, orders_posted=0, orders_held=0,
+                          listings_pushed=0, push_errors=[])
+    if not ch.is_active or ch.mode != "live":
+        return summary
+    try:
+        _push_listings(uow, ch, adapter_for(ch.kind, ch.mode, client=client), summary, only_changed=True)
+    except AdapterError as exc:
+        summary.error = str(exc)
+    uow.flush()
+    return summary
+
+
+def channels_to_push(uow: UnitOfWork, warehouse_ids: list[uuid.UUID] | None) -> list[uuid.UUID]:
+    """Active live channels shipping from any of these warehouses (every live channel when the warehouses are unknown)."""
+    stmt = select(MarketplaceChannel.id).where(MarketplaceChannel.company_id == uow.actor.company_id,
+                                               MarketplaceChannel.mode == "live", MarketplaceChannel.is_active.is_(True))
+    if warehouse_ids is not None:
+        stmt = stmt.where(MarketplaceChannel.warehouse_id.in_(warehouse_ids))
+    return list(uow.session.scalars(stmt.order_by(MarketplaceChannel.created_at)))
+
+
 def sync_channel(uow: UnitOfWork, channel_id: uuid.UUID, *, client: httpx.Client | None = None) -> SyncSummary:
     uow.actor.require(RUN)
     ch = _channel(uow, channel_id, lock=True)
@@ -583,33 +651,7 @@ def sync_channel(uow: UnitOfWork, channel_id: uuid.UUID, *, client: httpx.Client
             if row is not None:
                 summary.orders_posted += row.status == "posted"
                 summary.orders_held += row.status == "needs_attention"
-        for ln in uow.session.scalars(select(MarketplaceListing).where(
-                MarketplaceListing.channel_id == ch.id, MarketplaceListing.push_stock.is_(True),
-                MarketplaceListing.is_active.is_(True))):
-            state, quantity = stock_state(_free(uow, ln.product_id, ch.warehouse_id), Decimal(ch.flag_below),
-                                          Decimal(ch.pause_below))
-            ln.stock_state = state
-            if ch.mode == "live" and ch.kind == "amazon" and not (ln.product_type or "").strip():
-                # a live Amazon push needs the product type: read it from Amazon once and keep it on the listing
-                try:
-                    found = adapter.get_product_type(ln.channel_sku)
-                except AdapterError as exc:
-                    ln.last_push_error = str(exc)[:500]
-                    summary.push_errors.append(f"{ln.channel_sku}: {exc}")
-                    continue
-                if found:
-                    ln.product_type = found[:80]
-                    ln.updated_at = uow.now()
-            try:
-                adapter.push_quantity(ln.channel_sku, int(quantity), product_type=ln.product_type, external_id=ln.external_id)
-                ln.last_pushed_qty, ln.last_pushed_at, ln.last_push_error = quantity, uow.now(), None
-                summary.listings_pushed += 1
-            except PushSkipped as exc:
-                ln.last_push_error = f"Not sent: {exc}"[:500]
-                summary.push_skipped.append(f"{ln.channel_sku}: {exc}")
-            except AdapterError as exc:
-                ln.last_push_error = str(exc)[:500]
-                summary.push_errors.append(f"{ln.channel_sku}: {exc}")
+        _push_listings(uow, ch, adapter, summary, only_changed=False)
         ch.last_synced_at = started
     except AdapterError as exc:
         summary.error = str(exc)

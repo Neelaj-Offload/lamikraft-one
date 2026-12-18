@@ -232,3 +232,50 @@ def test_fetch_settlements_reports_amazon_failure_without_secrets(inv_world: Inv
         _fetch(w, ANANYA, ch.id, failing)
     assert excinfo.value.code == "marketplace_unavailable" and "sign-in failed (400)" in excinfo.value.detail
     assert "refresh-token" not in excinfo.value.detail and "amazon-secret" not in excinfo.value.detail
+
+
+# ---- quick push after a stock movement (meeting 2026-12-08) -----------------------------------------------------------
+def test_order_on_one_channel_lowers_stock_on_every_live_channel_at_once(inv_world: InvWorld, live_env: SimpleNamespace) -> None:
+    """An Amazon order lowers the Flipkart listing straight away: the stock event queues a push for each live channel
+    shipping from that warehouse, and the push sends only listings whose quantity changed."""
+    from app.modules.marketplaces import manifest as mk_manifest
+    from app.platform.events.models import DomainEvent
+    from app.platform.jobs.models import Job
+
+    w = inv_world
+    flipkart, amazon = _channel(w, "flipkart"), _channel(w, "amazon_in")
+    _map(w, flipkart.id, "FK-OAK", "OAK_TRAY", external_id="TRYFX9HXHZQZ8ABC")
+    _map(w, flipkart.id, "FK-TRIVET", "MAPLE_TRIVET", external_id="TRVFX9HXHZQZ8XYZ")
+    _map(w, amazon.id, "LK-OAK-450", "OAK_TRAY")
+    _go_live(w, "flipkart")
+    with UnitOfWork(w.actor(RAVI)) as uow:  # first full sync: both Flipkart listings sent once
+        first = mk.sync_channel(uow, flipkart.id, client=_flipkart_client([]))
+    assert first.listings_pushed == 2
+    before = w.summary("OAK_TRAY")[0]
+
+    with UnitOfWork(w.actor(RAVI)) as uow:  # an order on Amazon (Demo) posts stock out of the same warehouse
+        order = mk._order_read(mk.simulate_order(uow, amazon.id, mk.SimulatedOrder(channel_sku="LK-OAK-450", quantity=3)))
+    assert order.status == "posted" and w.summary("OAK_TRAY")[0] == before - 3
+
+    with w.system() as uow:
+        event = uow.session.scalars(select(DomainEvent).where(
+            DomainEvent.event_type == "inventory.stock.posted").order_by(DomainEvent.seq.desc())).first()
+    assert event is not None
+    with UnitOfWork(w.actor(SAHIL)) as uow:
+        mk_manifest._on_stock_moved(uow, event)
+        mk_manifest._on_stock_moved(uow, event)  # a retried handler queues nothing more
+    with w.system() as uow:
+        jobs = list(uow.session.scalars(select(Job).where(Job.kind == mk_manifest.PUSH_JOB)))
+    assert [j.payload["channel_id"] for j in jobs] == [str(flipkart.id)]  # Amazon is in Demo: nothing to send
+
+    calls: list[httpx.Request] = []
+    with UnitOfWork(w.actor(RAVI)) as uow:
+        pushed = mk.push_changed_stock(uow, flipkart.id, client=_flipkart_client(calls))
+    assert pushed.error is None and pushed.orders_fetched == 0 and pushed.listings_pushed == 1
+    bodies = [json.loads(r.content) for r in calls if r.url.path == "/sellers/listings/v3/update/inventory"]
+    assert bodies == [{"FK-OAK": {"product_id": "TRYFX9HXHZQZ8ABC", "locations": [{"id": "LOC1", "inventory": int(before - 3)}]}}]
+
+    calls.clear()  # nothing changed since: nothing is sent
+    with UnitOfWork(w.actor(RAVI)) as uow:
+        assert mk.push_changed_stock(uow, flipkart.id, client=_flipkart_client(calls)).listings_pushed == 0
+    assert not [r for r in calls if r.url.path == "/sellers/listings/v3/update/inventory"]

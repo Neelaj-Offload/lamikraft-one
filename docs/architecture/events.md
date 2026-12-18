@@ -56,6 +56,7 @@ contract 5. Code anchors: `backend/app/platform/events/{defs,models,service}.py`
 | `agents.automation_dispatch` | agents | enqueues automation runs (subscribes only to event types used by active automations) | 3 |
 | `inventory.shortage_refresh` | inventory | recompute of `inventory_shortage_state` for the (product, warehouse) pairs an event touches; one key per trigger, `inventory.shortage_refresh:<event>` (like `tasks.rules:<event>`); triggers are `inventory.events.SHORTAGE_TRIGGERS` (orders, stock, reservation and `production.work_order.{released,completed,closed,cancelled}` events; pair resolvers registered by production) | 4 |
 | `production.material_retry` | production | `production.material_retry:<event>` on `inventory.stock.posted`, `inventory.posting.reversed`, `inventory.reservation.released`: blocked work orders reserve again and unblock (idempotent on replay) | 4 |
+| `marketplaces.push_changed_stock` | marketplaces | `marketplaces.push_changed_stock:<event>` on `inventory.stock.posted`, `inventory.posting.reversed`, `inventory.reservation.created`, `inventory.reservation.released`: queues job `marketplaces.push_changed_stock` per live channel shipping from an affected warehouse (every live channel when the event names none), which sends only the listings whose free quantity changed (2026-12-18) | 7 |
 | `logistics.packing_list_staleness` | logistics | `logistics.packing_list_staleness:<event>` on `catalogue.product.updated`, `orders.sales_order_line.cancelled`, `orders.sales_order.cancelled`: flags draft packing lists stale (`logistics.packing_list.became_stale`) | 4 |
 | `logistics.shipment_status` | logistics | sets shipment dispatched when the linked challan is issued | 4 |
 | `finance.invoice_suggestion` | finance | suggests a draft invoice for issued delivery challans | 5 |
@@ -258,9 +259,9 @@ Customer and vendor messages arriving through channels become `sales_customer_me
 | `orders.sales_order.confirmed` / `.put_on_hold` / `.completed` / `.cancelled` | 1 | 4 | order_id, reason_code | tasks.rules, inventory.shortage_refresh |
 | `orders.sales_order_line.cancelled` | 1 | 4 | order_id, line_id | inventory.shortage_refresh |
 | `orders.sales_order_line.delivered` | 1 | 4 | order_id, line_id, challan_id | tasks.rules |
-| `inventory.stock.posted` | 1 | 4 | posting_id, source_type, source_id, purpose, product_ids[], warehouse_ids[] | inventory.shortage_refresh |
-| `inventory.posting.reversed` | 1 | 4 | posting_id, reversal_posting_id | inventory.shortage_refresh, tasks.rules (re-reserve suggestion) |
-| `inventory.reservation.created` / `.released` | 1 | 4 | reservation_id, demand_type, demand_id, product_id, warehouse_id | inventory.shortage_refresh |
+| `inventory.stock.posted` | 1 | 4 | posting_id, source_type, source_id, purpose, product_ids[], warehouse_ids[] | inventory.shortage_refresh, marketplaces.push_changed_stock |
+| `inventory.posting.reversed` | 1 | 4 | posting_id, reversal_posting_id | inventory.shortage_refresh, tasks.rules (re-reserve suggestion), marketplaces.push_changed_stock |
+| `inventory.reservation.created` / `.released` | 1 | 4 | reservation_id, demand_type, demand_id, product_id, warehouse_id | inventory.shortage_refresh, marketplaces.push_changed_stock |
 | `inventory.reservation.shortfall_detected` | 1 | 4 | demand_type, demand_id, product_id, warehouse_id | inventory.shortage_refresh |
 | `inventory.reservation.conflict_detected` | 1 | 4 | product_id, warehouse_id, demand_refs[{type, id}] | tasks.rules (mgmt.decisions) |
 | `inventory.shortage.detected` / `.changed` / `.resolved` | 1 | 4 | shortage_id, product_id, warehouse_id, version, caused_by[{type, id}] | tasks.rules (ops.shortages; root-cause grouping by caused_by) |
