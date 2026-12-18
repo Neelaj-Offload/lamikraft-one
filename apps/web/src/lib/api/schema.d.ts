@@ -4713,6 +4713,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventory/stock-by-stage.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Stock By Stage
+         * @description The stock report: every row of stock by stage for the same filters as the screen (boards, work in progress,
+         *     finished goods, then the factory's open orders as "On order"), one row per product and location. Formula-inert
+         *     CSV named after the business date.
+         */
+        get: operations["inventory_export_stock_by_stage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventory/stock-counts": {
         parameters: {
             query?: never;
@@ -40316,6 +40338,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StockByStage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    inventory_export_stock_by_stage: {
+        parameters: {
+            query?: {
+                stage?: ("board" | "wip" | "finished") | null;
+                location_group?: ("warehouse" | "office" | "vendor" | "customer" | "in_transit") | null;
+                warehouse_id?: string | null;
+                party_id?: string | null;
+                q?: string | null;
+                design?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": unknown;
                 };
             };
             /** @description Validation Error */

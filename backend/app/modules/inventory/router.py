@@ -746,6 +746,32 @@ def list_stock_by_stage(
     return stages.stock_by_stage(actor, filters, limit=limit, offset=offset)
 
 
+@router.get(
+    "/stock-by-stage.csv", openapi_extra=requires(READ), response_class=Response,
+    responses={200: {"content": {"text/csv": {}}}},
+)
+def export_stock_by_stage(
+    actor: Actor,
+    stage: Literal["board", "wip", "finished"] | None = None,
+    location_group: Literal["warehouse", "office", "vendor", "customer", "in_transit"] | None = None,
+    warehouse_id: uuid.UUID | None = None,
+    party_id: uuid.UUID | None = None,
+    q: Annotated[str | None, Query(max_length=200)] = None,
+    design: Annotated[str | None, Query(max_length=20)] = None,
+) -> Response:
+    """The stock report: every row of stock by stage for the same filters as the screen (boards, work in progress,
+    finished goods, then the factory's open orders as "On order"), one row per product and location. Formula-inert
+    CSV named after the business date."""
+    filters = stages.StageFilters(stage=stage, location_group=location_group, warehouse_id=warehouse_id,
+                                  party_id=party_id, q=q, design=design)
+    name, content = stages.export_csv(actor, filters)
+    return Response(content=content, media_type="text/csv; charset=utf-8", headers={
+        "Content-Disposition": f'attachment; filename="{name}"',
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "private, no-store",
+    })
+
+
 @router.get("/vendor-boards", openapi_extra=requires(READ))
 def list_vendor_boards(actor: Actor, party_id: uuid.UUID | None = None) -> stages.VendorBoardsReport:
     """Boards at each vendor (or the one ``party_id`` names), from the ledger: sent on job-work and returnable

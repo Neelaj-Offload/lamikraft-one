@@ -267,3 +267,30 @@ def test_stage_reads_need_stock_read(inv_world: InvWorld) -> None:
     else:
         with pytest.raises(Forbidden):
             _rows(w, MEERA)
+
+
+def test_stock_report_downloads_every_row_by_stage(inv_world: InvWorld) -> None:
+    """Meeting 2026-12-08: a stock report to generate, as in Infinique. Same filters as the screen; boards first, then
+    work in progress, then finished goods; formula-inert CSV named after the business date."""
+    import csv
+    import io
+
+    w = inv_world
+    page = _rows(w)
+    name, content = stages.export_csv(w.actor(RAVI), stages.StageFilters())
+    assert name.startswith("stock-report-") and name.endswith(".csv")
+    text = content.decode("utf-8")
+    assert text.startswith("\ufeff")  # BOM, so spreadsheets read it as UTF-8
+    lines = list(csv.reader(io.StringIO(text.lstrip("\ufeff"))))
+    assert tuple(lines[0]) == stages.REPORT_HEADERS
+    body = [line for line in lines[1:] if line[0] != "On order (factory)"]
+    assert len(body) == page.total
+    order = [line[0] for line in body]
+    assert order == sorted(order, key=["Board", "Work in progress", "Finished"].index)
+    walnut = next(line for line in body if line[2] and line[1] == next(
+        r.product_key for r in page.items if r.product_id == w.ref("WALNUT_BOARD")))
+    assert (walnut[0], walnut[5], walnut[6], walnut[7]) == ("Board", "40", "sheets", "Warehouse")
+
+    _name, only_boards = stages.export_csv(w.actor(RAVI), stages.StageFilters(stage="board"))
+    rows = [line for line in csv.reader(io.StringIO(only_boards.decode("utf-8").lstrip("\ufeff")))][1:]
+    assert {line[0] for line in rows} <= {"Board", "On order (factory)"} and sum(line[0] == "Board" for line in rows) == 1

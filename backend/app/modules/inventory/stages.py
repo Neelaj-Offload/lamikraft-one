@@ -351,7 +351,7 @@ def _totals(uow: UnitOfWork, filters: StageFilters) -> dict[str, StageTotal]:
     return out
 
 
-def _on_order(uow: UnitOfWork, f: StageFilters) -> tuple[list[StageOnOrder], int]:
+def _on_order(uow: UnitOfWork, f: StageFilters, *, limit: int | None = ON_ORDER_LIMIT) -> tuple[list[StageOnOrder], int]:
     """Factory orders still to come in, for the same product filters (never for a vendor, customer or office view)."""
     if (
         (f.stage not in (None, "wip"))
@@ -414,10 +414,47 @@ def _on_order(uow: UnitOfWork, f: StageFilters) -> tuple[list[StageOnOrder], int
             )
         )
     rows.sort(key=lambda r: (r.product_key, r.warehouse_code or ""))
-    return rows[:ON_ORDER_LIMIT], len(rows)
+    return (rows if limit is None else rows[:limit]), len(rows)
 
 
 # ---- boards at a vendor -----------------------------------------------------------------------------------------------
+STAGE_LABEL = {"board": "Board", "wip": "Work in progress", "finished": "Finished"}
+GROUP_LABEL = {"warehouse": "Warehouse", "office": "Office", "vendor": "At a vendor", "customer": "With a customer",
+               "in_transit": "In transit"}
+REPORT_HEADERS = ("Stage", "Product code", "Product", "Design no", "Decor no", "Quantity", "Unit", "Held at",
+                  "Warehouse", "Location", "Held by", "Stock category")
+
+
+@query(READ)
+def export_csv(uow: UnitOfWork, filters: StageFilters) -> tuple[str, bytes]:
+    """The stock report (meeting of 2026-12-08: "stock report … generate karne ka option", as in Infinique): every row
+    of stock by stage for the filters, boards then work in progress then finished goods, followed by the factory's open
+    orders as "On order". One row per product and location; units are never added together. Formula-inert CSV."""
+    from app.core.csv_safe import write_csv
+    from app.modules.procurement.common import business_date
+
+    rows: list[StageRow] = []
+    offset = 0
+    while True:
+        page = stock_by_stage(uow, filters, limit=MAX_LIMIT, offset=offset)
+        rows.extend(page.items)
+        offset += MAX_LIMIT
+        if offset >= page.total:
+            break
+    order = {stage: i for i, stage in enumerate(STAGES)}
+    rows.sort(key=lambda r: (order[r.stage], r.product_key, r.location_group, r.location_code))
+    on_order, _total = _on_order(uow, filters, limit=None)
+    out: list[list[str]] = [
+        [STAGE_LABEL[r.stage], r.product_key, r.product_name, r.design_no or "", r.decor_no or "", str(r.quantity),
+         r.uom or "", GROUP_LABEL[r.location_group], r.warehouse_name or "", f"{r.location_code} {r.location_name}",
+         r.party_name or "", r.stock_category or ""]
+        for r in rows
+    ]
+    out += [["On order (factory)", o.product_key, o.product_name, o.design_no or "", "", str(o.quantity), o.uom or "",
+             "Warehouse", o.warehouse_name or "", "", "", ""] for o in on_order]
+    return f"stock-report-{business_date(uow).isoformat()}.csv", write_csv(REPORT_HEADERS, out)
+
+
 class VendorBoardRow(BaseModel):
     product_id: uuid.UUID
     product_key: str

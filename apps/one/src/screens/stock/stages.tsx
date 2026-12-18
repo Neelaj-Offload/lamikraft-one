@@ -8,6 +8,7 @@ import { Page, PageHeader } from "~/shell/page";
 import { ErrorBlock } from "~/shell/states";
 import {
   Badge,
+  ButtonLink,
   Code,
   DataTable,
   EmptyState,
@@ -26,7 +27,7 @@ import {
 } from "~/ui";
 import { CATEGORY_LABEL } from "./categories";
 import { StockViews } from "./parts";
-import { stageHref, unitsText, type StageState } from "./stage-state";
+import { stageHref, stockReportHref, unitsText, type StageState } from "./stage-state";
 import { VendorBoardsPanel } from "./vendor-boards";
 
 export const STAGE_LABEL: Record<Stage, string> = { board: "Boards", wip: "Work in progress", finished: "Finished goods" };
@@ -140,6 +141,11 @@ export function StockByStage({ state }: { state: StageState }) {
         eyebrow="Operations"
         title="Stock by stage"
         lead="Boards waiting to be cut, work in progress on the shop floor, and finished goods, wherever they are held: your warehouses, offices, vendors and customers."
+        actions={
+          <ButtonLink external download href={stockReportHref(state)} variant="secondary" iconLeft="download">
+            {filtered || state.stage ? "Download this stock report" : "Download stock report"}
+          </ButtonLink>
+        }
       />
       <StockViews current="stages" />
 

@@ -43,6 +43,17 @@ export function stageHref(state: Partial<StageState>): string {
   return s ? `${STAGE_ROUTE}?${s}` : STAGE_ROUTE;
 }
 
+/** The stock report download for the same filters as the screen (`GET /inventory/stock-by-stage.csv`; no paging). */
+export function stockReportHref(state: Pick<StageState, "q" | "stage" | "group" | "warehouse">): string {
+  const query = new URLSearchParams();
+  if (state.stage) query.set("stage", state.stage);
+  if (state.group) query.set("location_group", state.group);
+  if (state.warehouse) query.set("warehouse_id", state.warehouse);
+  if (state.q.trim()) query.set("q", state.q.trim());
+  const s = query.toString();
+  return `/api/v1/inventory/stock-by-stage.csv${s ? `?${s}` : ""}`;
+}
+
 /** "40 sheets · 1,250 pcs": a quantity per unit, never added across units. */
 export function unitsText(byUnit: Record<string, string> | undefined): string {
   const entries = Object.entries(byUnit ?? {}).filter(([, value]) => value !== "0");

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupDigits, stageHref, stageStateFrom, unitsText } from "./stage-state";
+import { groupDigits, stageHref, stageStateFrom, stockReportHref, unitsText } from "./stage-state";
 
 const WH = "0190d3a0-0000-7000-8000-000000000001";
 const VENDOR = "0190d3a0-0000-7000-8000-000000000002";
@@ -37,5 +37,18 @@ describe("quantities per unit", () => {
     expect(groupDigits("1234567.5")).toBe("12,34,567.5");
     expect(groupDigits("999")).toBe("999");
     expect(groupDigits("-12000")).toBe("-12,000");
+  });
+});
+
+describe("stockReportHref", () => {
+  it("downloads every stage with no filters", () => {
+    expect(stockReportHref({ q: "", stage: null, group: null, warehouse: null })).toBe("/api/v1/inventory/stock-by-stage.csv");
+  });
+
+  it("carries the screen's filters in the API's names", () => {
+    const warehouse = "0190f0a0-0000-7000-8000-000000000001";
+    expect(stockReportHref({ q: " oak ", stage: "finished", group: "vendor", warehouse })).toBe(
+      `/api/v1/inventory/stock-by-stage.csv?stage=finished&location_group=vendor&warehouse_id=${warehouse}&q=oak`,
+    );
   });
 });
