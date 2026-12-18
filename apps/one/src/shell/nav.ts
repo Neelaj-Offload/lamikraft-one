@@ -9,7 +9,7 @@
  * link is checked against the shared route manifest, so navigation never shows a dead or forbidden
  * link. Labels use the team's own vocabulary (docs/meetings): leads, customers, quotations, stock.
  *
- * Phase 1 (meetings of 2026-12-12) keeps dispatch, messages, quality, reservations, taxonomy and credit
+ * Phase 1 (meetings of 2026-12-08) keeps dispatch, messages, quality, reservations, taxonomy, price lists and credit
  * notes out of the menu. Their routes stay registered, so the pages still open by URL for anyone with
  * the permission; nothing here links to them.
  */
@@ -76,10 +76,11 @@ export const NAV_AREAS: readonly NavArea[] = [
     href: "/products",
     blurb: "The catalogue: designs, decors, sizes and prices.",
     items: [
-      // The two kinds of product (2026-12-12): catalogue products and custom (made-to-order) products.
+      // The two kinds of product (2026-12-12): catalogue products and custom (made-to-order) products. Price lists
+      // left the menu with taxonomy ("Products me bas do hi rakho", meeting 2026-12-08); they still open by URL and
+      // from a product's prices.
       { label: "Products", icon: "box", href: "/products", also: ["/products/"] },
       { label: "Custom products", icon: "shapes", href: "/sales/custom-products" },
-      { label: "Price lists", icon: "tag", href: "/products/price-lists" },
       { label: "Yield calculator", icon: "calculator", href: "/products/yield-calculator" as Route },
     ],
   },

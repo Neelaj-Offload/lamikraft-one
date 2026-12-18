@@ -45,7 +45,7 @@ describe("the Phase 1 menu (2026-12-12)", () => {
 
   it("shows the two kinds of product and the yield calculator in the Products group", () => {
     const areas = visibleAreas(NAV, EVERYTHING);
-    expect(labels(areas, "products")).toEqual(["Products", "Custom products", "Price lists", "Yield calculator"]);
+    expect(labels(areas, "products")).toEqual(["Products", "Custom products", "Yield calculator"]);
     expect(labels(areas, "sales")).not.toContain("Custom products");
   });
 
@@ -124,7 +124,7 @@ describe("areaOf and currentItem", () => {
     const none = new URLSearchParams();
     expect(currentItem(products, "/products/yield-calculator", none)?.label).toBe("Yield calculator");
     expect(currentItem(products, "/sales/custom-products", none)?.label).toBe("Custom products");
-    expect(currentItem(products, "/products/price-lists", none)?.label).toBe("Price lists");
+    expect(currentItem(products, "/products/price-lists", none)?.label).toBe("Products"); // off the menu, under the catalogue
   });
 });
 
