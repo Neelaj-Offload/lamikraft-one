@@ -1,6 +1,6 @@
 # Marketplace reports, Tally, purchase orders, three-stage stock
 
-Received from Neelaj Debnath on 2026-12-12. The meeting date was not stated. The summary below is the original text, unedited. The English digest for all meetings is in [README.md](README.md).
+Received from Neelaj Debnath on 2026-12-12. The meeting was held on **2026-12-08, 16:13–16:35 IST** (Wispr Flow, "Marketplace ERP and Stock Management", folder Lamikraft ERP); its full transcript was read on 2026-12-18 and the points the summary left out are in the README under "From the full transcripts". The summary below is the original text, unedited. The English digest for all meetings is in [README.md](README.md).
 
 ---
 

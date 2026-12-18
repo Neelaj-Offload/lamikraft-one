@@ -10,7 +10,7 @@ Summaries of Lamikraft team meetings, filed as the owner sends them. Read this f
 | [2026-12-12-phase-1-scope-and-data-entry.md](2026-12-12-phase-1-scope-and-data-entry.md) | Phase 1 cut down, modules removed, data entry owners, yield calculator |
 | [2026-12-12-marketplaces-tally-po-stock-stages.md](2026-12-12-marketplaces-tally-po-stock-stages.md) | Marketplace settlement reports, code mapping, Tally CSV, vendor PO and payments, three-stage stock |
 
-Dates in file names are the day the summary was received; the meeting dates were not stated.
+Dates in file names are the day the summary was received. The two December summaries are both from meetings held on **2026-12-08** (Wispr Flow, folder "Lamikraft ERP").
 
 ## December 2026 decisions (newest; they win where they differ from November)
 
@@ -69,6 +69,24 @@ Dates in file names are the day the summary was received; the meeting dates were
 **Still open**: PO sample formats (owner to share), Tally CSV format, Amazon stock write-back, Pepperfry access, Crown and Panel Art payment structure, rate calculator formula, cost breakup. Stock and order data is in a Drive sheet Raj Ji keeps current.
 
 **Names**: the transcripts spell the CNC vendor several ways (SoneKraft, SoonCraft, Stonecraft, Kronecraft) and the reference ERP as Infinix and Infiniq. The reference ERP is almost certainly Infinique, the flow reference the owner already named (`D:\Infinique_ERP\infinique-ops`); the vendor spellings are most likely one company, not confirmed. Also named: Akshat Bhattacharjee (catalogue CSV), Akshar (activity log example), Shalimouli (source of the current leads).
+
+### From the full transcripts (read 2026-12-18)
+
+The summaries above dropped some details the full transcripts of 2026-12-08 carry. Each was checked against the build
+and closed on `lane/crm-leads` (BUILD_STATE §22):
+
+| Said in the meeting | Built |
+|---|---|
+| Stock must drop on every marketplace "jaise hi stock kam ho raha hai", not at the next sync; never risk an order that cannot be filled | A stock posting, reversal or reservation change queues an immediate push to every live channel shipping from that warehouse; only listings whose quantity changed are sent |
+| Below 10 the product is flagged "ki at least next production wala part ready ho jaye" | Inbox item "Plan more …: low on Amazon, Flipkart" for the people who run the channels, one per product, closing itself when stock is back |
+| The yield calculator: copy the Emergent demo CRM's "same format, that works perfectly" (the Emergent CRM is the legacy portal in `CURRENT_STATE_SPEC.md` §5.7) | Yield calculator rebuilt as that cut list: several pieces with decor, thickness, size and quantity, from the catalogue or typed, grouped by decor and thickness on as many sheets as needed, every sheet drawn; side and middle gap editable per calculation; sheet cost shared over the pieces by area |
+| A stock report "generate karne ka option", as in Infinique | Download stock report (CSV) on Stock by stage, for the screen's filters |
+| Products hold only two things: "Products me bas do hi rakho" (price list named among what goes) | Price lists left the menu (the pages still open from a product's prices) |
+| Delivery challans "Crown se bhi aayega, different type ka format" | A challan is issued as Crown or Panel Art; the print shows that entity's legal name, address and GSTIN |
+| A registered buyer's bill "system se hi develop karwa dena, instead of Amazon", in Tally's series | "Raise GST bill" on a posted marketplace order (finance): the buyer found by GSTIN or added as a customer, a draft invoice in the invoice series |
+
+Also in the transcripts and already true: enquiries stay ("Theek hai, add kar do"); the ERP never places calls, calls
+are logged; the admin activity log; cut plans hidden; WhatsApp stays the message channel; credit notes stay in Tally.
 
 ## Phases and priority
 

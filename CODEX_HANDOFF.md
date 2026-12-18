@@ -38,6 +38,12 @@ closed verb set instead of the spec's wording: `procurement.payment.create` (rec
 `expenses.claim.execute` (mark a claim paid). On this machine run pytest with `-p no:hypothesispytest` and leave out
 the 18 test files that import Hypothesis: Smart App Control blocks its native DLL (owner's setting; do not change it).
 
+**2026-12-18: the full transcripts.** Both December summaries are from meetings on 2026-12-08 (Wispr Flow, folder
+"Lamikraft ERP"). Their transcripts carried seven points the summaries dropped; all are built on `lane/crm-leads`
+(BUILD_STATE §22, migrations 0043–0044): immediate stock push to every live marketplace, a low-stock "plan the next
+run" inbox item, the yield calculator in the legacy cut-list format, a stock report download, Price lists off the menu,
+challans issued as Crown or Panel Art, and a GST bill for a registered marketplace buyer. Not yet on `main` or hosted.
+
 ## TL;DR — is the app finished?
 
 **No. Checkpoint 6 is verified and merged on `main`; handover integration and Slice 6 acceptance remain, together with the explicit product gaps below. No completion percentage is asserted.**

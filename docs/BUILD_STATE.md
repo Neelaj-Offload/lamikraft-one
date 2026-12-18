@@ -885,3 +885,57 @@ reach the database), then the variable was removed.
 | Files, storage, pictures, credential round-trip (Linux) | 46 passed |
 | Amazon adapter unit | 11 passed |
 | Web: tsc, eslint, vitest | clean, 111 passed |
+
+## 22. Details from the full transcripts of the 2026-12-08 meetings (2026-12-18)
+
+The two December summaries (`docs/meetings/2026-12-12-*.md`) come from meetings held on **2026-12-08** (Wispr Flow,
+folder "Lamikraft ERP"). Their full transcripts were read and compared with the build of §20–§21: everything the
+summaries listed was already built; seven points only the transcripts carried were not. All seven are now built on
+`lane/crm-leads` (commits `059b611` … `a9d9504`); the digest is in `docs/meetings/README.md`, "From the full transcripts".
+Migrations 0043 and 0044 (one head).
+
+### Implemented (verified)
+
+- **Immediate stock push to every marketplace**: the marketplaces module subscribes to `inventory.stock.posted`,
+  `inventory.posting.reversed` and `inventory.reservation.created|released`; each queues job
+  `marketplaces.push_changed_stock` per live channel shipping from an affected warehouse (keyed per event and channel,
+  so a retried handler queues nothing more). The job sends only listings whose free quantity differs from the last one
+  sent; the 15-minute sync still sends everything. Before, an order on one channel reached the others only at their
+  next sync.
+- **Low stock asks operations to plan the next run**: a listing crossing its channel's flag or pause level emits
+  `marketplaces.listing.stock_state_changed`; rule family `ops.marketplace_low_stock` keeps one inbox item per product
+  ("Plan more …: low on …") offered to the holders of `marketplaces.channel.run`, closing itself once every listing is ok.
+- **Yield calculator in the legacy cut-list format** (the "Emergent demo CRM" is the legacy portal, `CURRENT_STATE_SPEC.md`
+  §5.7): cut list (SKU, decor, thickness, size, quantity, grain; from the catalogue or typed) → `POST /cutting/calculate`
+  → totals, one panel per decor and thickness, every sheet drawn with placements and offcuts (the cut plan's rows and
+  results reused). Side and middle gap from the cutting settings, editable per calculation; oversize switch; a sheet
+  cost prices the standard sheets and shares them over the pieces by area. Link to grain-locked decors.
+- **Stock report download**: `GET /inventory/stock-by-stage.csv` (same filters as the screen; boards, WIP, finished,
+  then the factory's open orders as "On order"; formula-inert; named after the business date) and a Download button.
+- **Price lists off the Products menu** (pages still open by URL and from a product's prices).
+- **Challans issued as Crown or Panel Art**: `challans_challan.billing_entity_code` (0043), the default entity unless
+  another is chosen; the print's company block and an empty "Sent from" use the entity; "Issued as" on the form and the
+  record. Existing challans and companies without entities print the company identity as before.
+- **GST bill for a registered marketplace buyer**: `POST /marketplaces/orders/{id}/gst-bill` (finance): buyer found by
+  GSTIN (typed in any case) or added as a domestic customer; a draft invoice with the order's lines at the taxable prices
+  entered, numbered in the invoice series on issue; `marketplaces_order.invoice_id` (0044) bills an order once, a
+  cancelled bill frees it. "Raise GST bill" / "Open the bill" on the channel's orders.
+
+| Check | Result |
+|---|---|
+| New and touched integration tests while building (Linux) | marketplaces 14 + 7, tasks contract and neighbouring rules 23, stock stages 6, challans 35, GST bill 1: all passed |
+| apps/one: tsc, eslint, vitest (products, cutting, shell, stock, data, challans, purchasing) | clean; all passed |
+| apps/web: tsc; vitest `features/challans` | clean; 18 passed |
+| `lk db heads`; test database 0043 → 0042 → head | 1; all pass |
+| Browser, apps/one on 127.0.0.1:3200 (Sahil, Ravi, Ananya) | yield calculator: 4 trays 600×400 + 24 coasters 100×100, decor 963 / 12 mm → 1 sheet, 28 of 28 placed, ₹2,400 shared ₹480 / ₹20 by area; stock report CSV 200 `stock-report-2026-12-18.csv`; Products menu without Price lists; challan DC-2026-0004 issued as Panel Art (print: Panel Art address and GSTIN); GST bill on DEMO-AMAZON_IN-00001 → draft invoice, new customer, link on the order; no console errors |
+| `npm run check -- --keep-going` | **10/10 PASS** (ruff; pytest unit + contract 882 passed: the Hypothesis modules load again on Windows; alembic heads 1; api:check; web lint, typecheck, vitest 710; one lint, typecheck, vitest 106); 3 ESLint warnings in untouched files. Log `D:\lk-wt\dec8-gates.log` |
+| Unit + contract (Linux) | all passed, exit 0 |
+| Integration: inventory, challans, finance, tasks, procurement, catalogue, parties (Linux) | **339 passed, 0 failed** (12 min) |
+
+### Not verified / limits
+
+- No platform was called: the quick push was tested against mocked Flipkart HTTP; Amazon is the only live channel today.
+- The full backend suite (all integration areas) was not run; the areas above cover every module touched.
+- e2e (Playwright) not run (it drives `apps/web`).
+- Not deployed: the hosted app still runs §21. Deploying needs `lk db migrate` on the hosted database (0043, 0044)
+  before `vercel deploy --prod`, and `main` fast-forwarded and pushed.

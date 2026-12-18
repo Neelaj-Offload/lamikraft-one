@@ -1,6 +1,6 @@
 # Phase 1 scope, removed modules, data entry
 
-Received from Neelaj Debnath on 2026-12-12. The meeting date was not stated. The summary below is the original text, unedited. The English digest for all meetings is in [README.md](README.md).
+Received from Neelaj Debnath on 2026-12-12. The meeting was held on **2026-12-08, 13:49–14:07 IST** (Wispr Flow, "ERP Launch and Inventory Planning", folder Lamikraft ERP); its full transcript was read on 2026-12-18 and the points the summary left out are in the README under "From the full transcripts". The summary below is the original text, unedited. The English digest for all meetings is in [README.md](README.md).
 
 ---
 
