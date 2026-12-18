@@ -145,6 +145,9 @@ const NO_ERRORS: FormErrors = { rows: {}, settings: {}, general: [] };
 
 export type { EditorForm, EditorRow, EditorSettings, FormErrors };
 
+/** What the cut list rows need from an editor: a saved plan's editor, or the yield calculator's (nothing saved). */
+export type CutListEditor = Pick<PlanEditor, "form" | "errors" | "setRow" | "addRow" | "removeRow" | "pickProduct">;
+
 export interface PlanEditor {
   form: EditorForm;
   errors: FormErrors;

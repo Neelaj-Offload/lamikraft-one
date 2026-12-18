@@ -6,7 +6,7 @@ import { GRAIN_RULES, MODES, type GrainRule, type Mode } from "@/features/cuttin
 import { cx } from "@/lib/cx";
 import { formatDate } from "@/lib/format/time";
 import { useSession } from "@/lib/session/context";
-import { GRAIN_LABEL, MODE_LABEL, useCuttingProductSearch, type EditorRow, type PlanEditor } from "~/data/cutting";
+import { GRAIN_LABEL, MODE_LABEL, useCuttingProductSearch, type CutListEditor, type EditorRow, type PlanEditor } from "~/data/cutting";
 import { Banner, Button, ComboBox, DecimalField, FormSection, IconButton, Select, Switch, TextField } from "~/ui";
 import { mm, stagger } from "./parts";
 
@@ -75,7 +75,7 @@ export function NameSection({ editor }: { editor: PlanEditor }) {
   );
 }
 
-function ProductPicker({ onPick }: { onPick: PlanEditor["pickProduct"] }) {
+function ProductPicker({ onPick }: { onPick: CutListEditor["pickProduct"] }) {
   const [text, setText] = useState("");
   const { allowed, products, isSearching } = useCuttingProductSearch(text);
   if (!allowed) return null;
@@ -108,8 +108,11 @@ function ProductPicker({ onPick }: { onPick: PlanEditor["pickProduct"] }) {
   );
 }
 
-/** The cut list: catalogue search, then one row per piece. Enter moves down a row and adds one after the last. */
-export function PiecesSection({ editor }: { editor: PlanEditor }) {
+/**
+ * The cut list: catalogue search, then one row per piece. Enter moves down a row and adds one after the last.
+ * Shared by cut plans and the yield calculator, so it takes only the rows' part of an editor.
+ */
+export function PiecesSection({ editor }: { editor: CutListEditor }) {
   const firstInputs = useRef(new Map<string, HTMLInputElement>());
   const rows = editor.form.rows;
   const rowErrorCount = Object.keys(editor.errors.rows).length;

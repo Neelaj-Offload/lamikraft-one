@@ -49,7 +49,8 @@ export function LayoutView({ plan, canCalculate, editor }: { plan: PlanDetail; c
   return <Results calc={calc} stale={plan.stale} />;
 }
 
-function Results({ calc, stale }: { calc: Calculation; stale: boolean }) {
+/** A calculation's totals and its decor-and-thickness panels; shared by cut plans and the yield calculator. */
+export function Results({ calc, stale }: { calc: Calculation; stale: boolean }) {
   const { locale } = useZone();
   const t = calc.totals;
   return (

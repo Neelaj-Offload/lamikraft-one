@@ -1,29 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  addDec,
-  calculateBody,
-  costPerPiece,
-  divDec,
-  floorDiv,
-  mulDec,
-  pieceLabel,
-  requestQuantity,
-  sheetYield,
-  subDec,
-  upperBound,
-  yieldProblem,
-  type YieldInput,
-} from "./yield-math";
-
-const SHEET: YieldInput = {
-  sheetLength: "2440",
-  sheetWidth: "1220",
-  pieceLength: "450",
-  pieceWidth: "300",
-  sideGap: "5",
-  middleGap: "6",
-  rotate: true,
-};
+import { addDec, cutListCost, divDec, floorDiv, mulDec, subDec, type CostedItem } from "./yield-math";
 
 describe("decimal arithmetic", () => {
   it("adds, subtracts and multiplies exactly", () => {
@@ -48,97 +24,37 @@ describe("decimal arithmetic", () => {
   });
 });
 
-describe("upperBound", () => {
-  it("bounds the pieces of a sheet by area with half a gap round each piece", () => {
-    // usable 2430 × 1210, grown by the 6 mm gap: 2436 × 1216; piece 456 × 306
-    expect(upperBound(SHEET)).toBe(Math.floor((2436 * 1216) / (456 * 306)));
+describe("cutListCost", () => {
+  const tray: CostedItem = { line_no: 1, sku: "TRAY", length_mm: "600", width_mm: "400", produced: 4 };
+  const coaster: CostedItem = { line_no: 2, sku: "COASTER", length_mm: "100", width_mm: "100", produced: 24 };
+
+  it("prices the standard sheets and shares the total by area", () => {
+    // 2 sheets at 2,400 = 4,800. Area made: 4 x 240,000 + 24 x 10,000 = 1,200,000 mm²
+    const cost = cutListCost("2400", 2, [tray, coaster]);
+    expect(cost?.total).toBe("4800");
+    expect(cost?.perPiece).toEqual([
+      { line_no: 1, sku: "TRAY", each: "960" }, // 4,800 x 240,000 / 1,200,000
+      { line_no: 2, sku: "COASTER", each: "40" }, // 4,800 x 10,000 / 1,200,000
+    ]);
+    // the shares add back up to the total
+    expect(addDec(mulDec("960", "4"), mulDec("40", "24"))).toBe("4800");
   });
 
-  it("is zero when the piece cannot fit either way", () => {
-    expect(upperBound({ ...SHEET, pieceLength: "3000" })).toBe(0);
+  it("rounds each share to two places", () => {
+    const cost = cutListCost("1000", 1, [{ ...coaster, produced: 3 }]);
+    expect(cost?.perPiece[0]?.each).toBe("333.33");
   });
 
-  it("counts a piece that only fits turned when turning is allowed", () => {
-    const tall = { ...SHEET, pieceLength: "1000", pieceWidth: "1300" };
-    expect(upperBound(tall)).toBeGreaterThan(0);
-    expect(upperBound({ ...tall, rotate: false })).toBe(0);
-  });
-});
-
-describe("yieldProblem", () => {
-  it("accepts a complete input", () => {
-    expect(yieldProblem(SHEET)).toBeNull();
+  it("leaves out rows that produced nothing", () => {
+    const cost = cutListCost("2400", 1, [tray, { ...coaster, produced: 0 }]);
+    expect(cost?.perPiece.map((row) => row.sku)).toEqual(["TRAY"]);
+    expect(cost?.perPiece[0]?.each).toBe("600");
   });
 
-  it("names what is missing or impossible", () => {
-    expect(yieldProblem({ ...SHEET, sheetLength: "" })).toBe("sheet_missing");
-    expect(yieldProblem({ ...SHEET, pieceWidth: "0" })).toBe("piece_missing");
-    expect(yieldProblem({ ...SHEET, middleGap: "" })).toBe("gap_missing");
-    expect(yieldProblem({ ...SHEET, sideGap: "700" })).toBe("gaps_too_wide");
-    expect(yieldProblem({ ...SHEET, pieceLength: "5000" })).toBe("piece_too_large");
-  });
-});
-
-describe("requestQuantity", () => {
-  it("asks for the area bound under the limit", () => {
-    expect(requestQuantity(SHEET, 300)).toEqual({ quantity: upperBound(SHEET), capped: false });
-  });
-
-  it("caps small pieces at the engine's limit", () => {
-    expect(requestQuantity({ ...SHEET, pieceLength: "40", pieceWidth: "40" }, 300)).toEqual({ quantity: 300, capped: true });
-  });
-});
-
-describe("calculateBody", () => {
-  it("maps side gap to margin and middle gap to the saw gap, with no oversize or extras", () => {
-    const body = calculateBody(SHEET, 20);
-    expect(body.settings).toEqual({
-      board_length_mm: "2440",
-      board_width_mm: "1220",
-      margin_mm: "5",
-      gap_mm: "6",
-      oversize_enabled: false,
-      overproduction_enabled: false,
-    });
-    expect(body.items[0]).toMatchObject({ length_mm: "450", width_mm: "300", quantity: 20, grain_rule: "free", decor: "YIELD", sku: "450 × 300" });
-  });
-
-  it("locks the grain when pieces may not turn", () => {
-    expect(calculateBody({ ...SHEET, rotate: false }, 5).items[0]).toMatchObject({ grain_rule: "locked", decor: null });
-  });
-});
-
-describe("sheetYield", () => {
-  const board = (pieces: number, placed: string) => ({
-    raw_length_mm: "2440",
-    raw_width_mm: "1220",
-    placed_area_mm2: placed,
-    placements: Array.from({ length: pieces }, (_, index) => index),
-  });
-
-  it("reads the fullest sheet and its used and waste share of the whole sheet", () => {
-    const result = sheetYield([board(18, "2430000"), board(20, "2700000"), board(3, "405000")]);
-    expect(result?.pieces).toBe(20);
-    // 2 700 000 / 2 976 800 = 90.70…%
-    expect(result?.usedPct).toBe("90.7");
-    expect(result?.wastePct).toBe("9.3");
-  });
-
-  it("is null when nothing fitted", () => {
-    expect(sheetYield([board(0, "0")])).toBeNull();
-    expect(sheetYield([])).toBeNull();
-  });
-});
-
-describe("costPerPiece and pieceLabel", () => {
-  it("shares the sheet cost over the pieces, to two places", () => {
-    expect(costPerPiece("2500", 20)).toBe("125");
-    expect(costPerPiece("1000", 3)).toBe("333.33");
-    expect(costPerPiece("", 20)).toBeNull();
-    expect(costPerPiece("1000", 0)).toBeNull();
-  });
-
-  it("names a piece by its size", () => {
-    expect(pieceLabel({ pieceLength: "450.0", pieceWidth: "300" })).toBe("450 × 300");
+  it("is null without a cost, a sheet or a piece", () => {
+    expect(cutListCost("", 2, [tray])).toBeNull();
+    expect(cutListCost("0", 2, [tray])).toBeNull();
+    expect(cutListCost("2400", 0, [tray])).toBeNull();
+    expect(cutListCost("2400", 1, [{ ...tray, produced: 0 }])).toBeNull();
   });
 });

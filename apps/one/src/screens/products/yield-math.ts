@@ -1,7 +1,7 @@
 /**
- * Yield calculator maths (December 2026 scope, L7): how many pieces one sheet gives, how much of it is used, and what
- * each piece costs. The packing itself is the cutting engine's (`POST /cutting/calculate`); this module only builds
- * the request and reads one sheet out of the answer.
+ * Yield calculator maths: what the sheets of a cut list cost and what each piece's share is. The packing itself is the
+ * cutting engine's (`POST /cutting/calculate`, the legacy sheet optimiser's format: a cut list grouped by decor and
+ * thickness, meeting of 2026-12-08); this module only prices the answer.
  *
  * Every figure stays a decimal string: millimetres, areas, percentages and money are worked with scaled BigInt
  * arithmetic, never with JavaScript floats (docs/architecture/api-conventions.md §4).
@@ -97,126 +97,41 @@ export function floorDiv(a: string, b: string): number {
 const positive = (value: string) => isDecimalStr(value) && scaled(value).value > 0n;
 
 // ---------------------------------------------------------------------------------------------
-// The calculation
+// What the sheets cost
 
-export interface YieldInput {
-  /** Sheet length and width in millimetres (the length runs with the grain). */
-  sheetLength: string;
-  sheetWidth: string;
-  pieceLength: string;
-  pieceWidth: string;
-  /** Edge trimmed off each side of the sheet: the engine's margin. */
-  sideGap: string;
-  /** Saw gap between neighbouring pieces: the engine's gap (kerf). */
-  middleGap: string;
-  /** Pieces may be turned 90° to fit more (off for a decor with a grain direction). */
-  rotate: boolean;
+/** The parts of a calculated piece row this module reads. */
+export interface CostedItem {
+  line_no: number;
+  sku: string;
+  length_mm: string;
+  width_mm: string;
+  /** Pieces cut: the required ones placed plus any extras. */
+  produced: number;
 }
 
-export type YieldProblem = "sheet_missing" | "piece_missing" | "gap_missing" | "gaps_too_wide" | "piece_too_large";
-
-/** What is wrong with the input before asking the engine, or null when it can be calculated. */
-export function yieldProblem(input: YieldInput): YieldProblem | null {
-  if (!positive(input.sheetLength) || !positive(input.sheetWidth)) return "sheet_missing";
-  if (!positive(input.pieceLength) || !positive(input.pieceWidth)) return "piece_missing";
-  if (!isDecimalStr(input.sideGap) || !isDecimalStr(input.middleGap)) return "gap_missing";
-  const twice = mulDec(input.sideGap, "2");
-  if (!positive(subDec(input.sheetLength, twice)) || !positive(subDec(input.sheetWidth, twice))) return "gaps_too_wide";
-  if (upperBound(input) === 0) return "piece_too_large";
-  return null;
+export interface CutListCost {
+  /** Sheets bought: the standard boards of the layout (offcuts cost nothing new). */
+  sheets: number;
+  /** sheets × sheet cost, two places. */
+  total: string;
+  /** Each row's cost per piece, two places: its share of the total by area (a large tray costs more than a coaster). */
+  perPiece: { line_no: number; sku: string; each: string }[];
 }
 
 /**
- * The most pieces one sheet could hold, by area: each piece with half a saw gap around it fits in the usable sheet
- * grown by half a gap on every edge. No packing can beat it, so asking the engine for this many pieces fills the
- * first sheet as far as it will go.
+ * Prices a cut list: the sheet cost times the standard sheets used, shared over the pieces by area. A piece's cost is
+ * total × (its length × width) ÷ (the area of every piece produced), so pieces of different sizes from one sheet carry
+ * their fair share and the shares add up to the total (up to rounding). Null without a sheet cost or any piece.
  */
-export function upperBound(input: YieldInput): number {
-  const twice = mulDec(input.sideGap, "2");
-  const usableLength = addDec(subDec(input.sheetLength, twice), input.middleGap);
-  const usableWidth = addDec(subDec(input.sheetWidth, twice), input.middleGap);
-  const pieceLength = addDec(input.pieceLength, input.middleGap);
-  const pieceWidth = addDec(input.pieceWidth, input.middleGap);
-  if (!positive(usableLength) || !positive(usableWidth)) return 0;
-  const fitsStraight = scaled(subDec(usableLength, pieceLength)).value >= 0n && scaled(subDec(usableWidth, pieceWidth)).value >= 0n;
-  const fitsTurned = input.rotate && scaled(subDec(usableLength, pieceWidth)).value >= 0n && scaled(subDec(usableWidth, pieceLength)).value >= 0n;
-  if (!fitsStraight && !fitsTurned) return 0;
-  return floorDiv(mulDec(usableLength, usableWidth), mulDec(pieceLength, pieceWidth));
-}
-
-/**
- * Pieces to ask for: the area bound, capped at what the engine calculates without saving a plan. When the cap
- * binds, a full first sheet means "at least this many".
- */
-export function requestQuantity(input: YieldInput, syncLimit: number): { quantity: number; capped: boolean } {
-  const bound = upperBound(input);
-  return bound > syncLimit ? { quantity: syncLimit, capped: true } : { quantity: bound, capped: false };
-}
-
-/** The `POST /cutting/calculate` body for one sheet's worth of pieces. */
-export function calculateBody(input: YieldInput, quantity: number) {
+export function cutListCost(sheetCost: string, sheets: number, items: readonly CostedItem[]): CutListCost | null {
+  if (!positive(sheetCost) || sheets <= 0) return null;
+  const made = items.filter((item) => item.produced > 0 && positive(item.length_mm) && positive(item.width_mm));
+  if (made.length === 0) return null;
+  const total = mulDec(sheetCost, String(sheets));
+  const area = made.reduce((sum, item) => addDec(sum, mulDec(mulDec(item.length_mm, item.width_mm), String(item.produced))), "0");
   return {
-    items: [
-      {
-        sku: pieceLabel(input),
-        // A blank decor is grain-locked in the engine, so turning needs a decor of its own; it is never stored.
-        decor: input.rotate ? "YIELD" : null,
-        // Thickness only groups pieces in the engine; one piece size makes one group whatever it is.
-        thickness_mm: "1",
-        length_mm: input.pieceLength,
-        width_mm: input.pieceWidth,
-        quantity,
-        grain_rule: input.rotate ? ("free" as const) : ("locked" as const),
-      },
-    ],
-    settings: {
-      board_length_mm: input.sheetLength,
-      board_width_mm: input.sheetWidth,
-      margin_mm: input.sideGap,
-      gap_mm: input.middleGap,
-      // The sheet entered is the sheet cut: no oversize allowance, no extra pieces.
-      oversize_enabled: false,
-      overproduction_enabled: false,
-    },
+    sheets,
+    total: divDec(total, "1", 2),
+    perPiece: made.map((item) => ({ line_no: item.line_no, sku: item.sku, each: divDec(mulDec(total, mulDec(item.length_mm, item.width_mm)), area, 2) })),
   };
-}
-
-/** "450 × 300", the name a piece carries on the drawing. */
-export function pieceLabel(input: Pick<YieldInput, "pieceLength" | "pieceWidth">): string {
-  return `${trimDecimalStr(input.pieceLength)} × ${trimDecimalStr(input.pieceWidth)}`;
-}
-
-/** The parts of a calculated board this screen reads. */
-export interface SheetBoard {
-  raw_length_mm: string;
-  raw_width_mm: string;
-  placed_area_mm2: string;
-  placements: readonly unknown[];
-}
-
-export interface SheetYield<B extends SheetBoard = SheetBoard> {
-  /** The fullest sheet of the calculation: what one sheet yields. */
-  board: B;
-  pieces: number;
-  /** Share of the whole sheet under pieces, and the rest (edges, saw gaps, leftovers); two places. */
-  usedPct: string;
-  wastePct: string;
-}
-
-/** One sheet's yield from the engine's boards, or null when not a single piece fitted. */
-export function sheetYield<B extends SheetBoard>(boards: readonly B[]): SheetYield<B> | null {
-  let best: B | null = null;
-  for (const board of boards) {
-    if (!best || board.placements.length > best.placements.length) best = board;
-  }
-  if (!best || best.placements.length === 0) return null;
-  const area = mulDec(best.raw_length_mm, best.raw_width_mm);
-  const usedPct = divDec(mulDec(best.placed_area_mm2, "100"), area, 2);
-  return { board: best, pieces: best.placements.length, usedPct, wastePct: subDec("100", usedPct) };
-}
-
-/** Sheet cost shared over the pieces it yields, to two places; null without a cost or pieces. */
-export function costPerPiece(sheetCost: string, pieces: number): string | null {
-  if (!positive(sheetCost) || pieces <= 0) return null;
-  return divDec(sheetCost, String(pieces), 2);
 }
