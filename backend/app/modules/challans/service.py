@@ -87,6 +87,7 @@ from app.modules.challans.schemas import (
 from app.modules.challans.state import transitions_from
 from app.modules.parties import service as parties
 from app.modules.parties.models import Party
+from app.modules.procurement import billing
 from app.platform.org.models import Branch
 from app.platform.org.reference import validate_quantity
 from app.platform.service import query
@@ -205,6 +206,12 @@ def _validate_exhibition(c: Challan, errors: Errors) -> None:
         errors.add(["exhibition_ends_on"], "before_start", "The exhibition cannot end before it starts")
 
 
+def _entity_name(uow: UnitOfWork, code: str | None) -> str | None:
+    """The short name of a configured billing entity (Crown, Panel Art), or None."""
+    entity = billing.entities(uow).by_code(code) if code else None
+    return entity.name if entity is not None else None
+
+
 def _apply_header_defaults(uow: UnitOfWork, c: Challan, data: Any, *, original: Challan | None) -> None:
     cfg = defaults(uow)
     if c.purpose == ChallanPurpose.EXHIBITION.value:
@@ -218,7 +225,8 @@ def _apply_header_defaults(uow: UnitOfWork, c: Challan, data: Any, *, original: 
         # bringing exhibition goods back: the return names the same place
         c.destination_party = original.destination_party
     if not c.source_location:
-        c.source_location = cfg.source_location
+        # issued as Crown or Panel Art: the entity is where it comes from, not the company's generic default
+        c.source_location = _entity_name(uow, c.billing_entity_code) or cfg.source_location
     if data.return_type is None and original is not None and c.challan_type == ChallanType.RETURN.value:
         c.return_type = original.return_type
     if c.return_type is None:
@@ -442,6 +450,7 @@ def create_challan(
         exhibition_name=data.exhibition_name,
         exhibition_starts_on=data.exhibition_starts_on,
         exhibition_ends_on=data.exhibition_ends_on,
+        billing_entity_code=billing.resolve_code(uow, data.billing_entity_code),
         original_challan_id=original.id if original is not None else None,
         status=ChallanStatus.DRAFT.value,
         inventory_effect=InventoryEffect.NONE.value,
@@ -488,6 +497,12 @@ def update_challan(uow: UnitOfWork, challan_id: uuid.UUID, data: ChallanUpdate) 
     challan = _locked(uow, challan_id)
     uow.expect_version(challan, data.expected_version)
     fields = data.model_dump(exclude_unset=True, exclude={"expected_version"})
+    if "billing_entity_code" in fields:  # a configured entity, or the default one when cleared
+        fields["billing_entity_code"] = billing.resolve_code(uow, fields["billing_entity_code"])
+        # "Sent from" still holding the automatic value follows the new entity; a typed location stays
+        automatic = {defaults(uow).source_location, _entity_name(uow, challan.billing_entity_code)}
+        if "source_location" not in fields and challan.source_location in automatic:
+            fields["source_location"] = _entity_name(uow, fields["billing_entity_code"]) or challan.source_location
     changed: set[str] = set()
     for name, value in fields.items():
         if name in _ENUM_FIELDS and value is None:
@@ -688,6 +703,7 @@ def duplicate_challan(
         exhibition_name=source.exhibition_name,
         exhibition_starts_on=source.exhibition_starts_on,
         exhibition_ends_on=source.exhibition_ends_on,
+        billing_entity_code=source.billing_entity_code,
         lines=[
             ChallanLineCreate(
                 line_type=LineType(ln.line_type),
@@ -788,6 +804,7 @@ def _rows(
     links = _party_links(
         uow, [c.party_id for c in rows], {c.party_id: c.destination_party for c in rows if c.party_id}
     )
+    entities = billing.entities(uow) if any(c.billing_entity_code for c in rows) else None
     out: list[ChallanSummaryRow] = []
     for c in rows:
         lines = lines_map.get(c.id, [])
@@ -813,6 +830,7 @@ def _rows(
                 exhibition_name=c.exhibition_name,
                 exhibition_starts_on=c.exhibition_starts_on,
                 exhibition_ends_on=c.exhibition_ends_on,
+                billing_entity=billing.brief(entities, c.billing_entity_code) if entities is not None else None,
                 owner=users.get(c.owner_user_id) or UserRef(id=c.owner_user_id, display_name=None),
                 created_by=users.get(c.created_by) if c.created_by else None,
                 branch_id=c.branch_id,

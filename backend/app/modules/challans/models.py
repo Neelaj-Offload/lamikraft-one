@@ -94,6 +94,9 @@ class Challan(TenantEntity, VersionMixin, BranchMixin, Base):
     exhibition_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
     exhibition_starts_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     exhibition_ends_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    #: meeting 2026-12-08: the legal entity issuing the challan (``billing_entities`` setting: Crown, Panel Art); NULL
+    #: prints the company identity (challans made before, or a company without entities)
+    billing_entity_code: Mapped[str | None] = mapped_column(String(20), nullable=True)
     original_challan_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("challans_challan.id", ondelete="RESTRICT"), nullable=True
     )
@@ -186,6 +189,7 @@ class Challan(TenantEntity, VersionMixin, BranchMixin, Base):
         ),
         CheckConstraint("(deleted_at IS NULL) OR (status = 'draft')", name="deleted_draft_only"),
         Index("ix_challans_challan_purpose", "company_id", "purpose"),
+        Index("ix_challans_challan_entity", "company_id", "billing_entity_code"),
         CheckConstraint("purpose IS NULL OR purpose IN ('exhibition')", name="purpose_values"),
         CheckConstraint(
             "purpose IS DISTINCT FROM 'exhibition' OR (challan_type = 'transfer' AND return_type = 'returnable' "

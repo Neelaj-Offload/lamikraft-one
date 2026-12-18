@@ -16,6 +16,7 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstr
 
 from app.core.http.capabilities import Capability, TransitionRead
 from app.core.money import DecimalStr
+from app.modules.procurement.schemas import BillingEntityBrief
 from app.platform.org.settings import EMAIL_PATTERN, GSTIN_PATTERN, PHONE_PATTERN
 
 
@@ -178,6 +179,8 @@ class _Header(BaseModel):
     exhibition_name: OptName | None = None
     exhibition_starts_on: date | None = None
     exhibition_ends_on: date | None = None
+    #: the billing entity issuing the challan (``billing_entities`` setting); the default entity when none is given
+    billing_entity_code: Annotated[str, StringConstraints(pattern=r"^[A-Z][A-Z0-9_]{1,19}$")] | None = None
 
 
 class ChallanUpdate(_Header):
@@ -318,6 +321,8 @@ class ChallanSummaryRow(BaseModel):
     exhibition_name: str | None = None
     exhibition_starts_on: date | None = None
     exhibition_ends_on: date | None = None
+    #: the billing entity issuing the challan (code and short name); null when the company identity is printed
+    billing_entity: BillingEntityBrief | None = None
     owner: ChallanUserRef
     created_by: ChallanUserRef | None
     branch_id: uuid.UUID | None

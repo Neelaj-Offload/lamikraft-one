@@ -99,6 +99,13 @@ function transitionsOf(value: unknown): TransitionOption[] {
   );
 }
 
+function entity(raw: unknown): { code: string; name: string } | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const code = str(r.code);
+  return code ? { code, name: str(r.name) ?? code } : null;
+}
+
 export function parseChallanRow(raw: unknown): ChallanSummaryRow {
   const r = need(raw, "id", "challan_number", "challan_date", "status", "version");
   const id = str(r.id)!;
@@ -122,6 +129,7 @@ export function parseChallanRow(raw: unknown): ChallanSummaryRow {
     exhibition_name: str(r.exhibition_name),
     exhibition_starts_on: str(r.exhibition_starts_on),
     exhibition_ends_on: str(r.exhibition_ends_on),
+    billing_entity: entity(r.billing_entity),
     owner: user(r.owner) ?? { id: "", display_name: null },
     updated_at: str(r.updated_at) ?? "",
     deleted_at: str(r.deleted_at),

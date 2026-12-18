@@ -2,9 +2,8 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { fetchSetting } from "@/features/settings/api";
-import { queryKeys } from "@/lib/api/query-keys";
 import { useSession } from "@/lib/session/context";
+import { useBillingEntities } from "~/data/billing-entities";
 import { fetchPayables, PAYABLES_PAGE_SIZE, purchasingKeys, type PayableRow, type PayableStep, type PayablesPage } from "~/data/purchasing";
 import { Page, PageHeader } from "~/shell/page";
 import { ErrorBlock, NotPermitted } from "~/shell/states";
@@ -39,21 +38,6 @@ const STEP_FIGURE: Record<PayableStep, string> = {
   paid: "Paid",
   advances: "Paid in advance",
 };
-
-interface EntityOption {
-  code: string;
-  name: string;
-}
-
-function entitiesFrom(value: unknown): EntityOption[] {
-  const list = value && typeof value === "object" && "entities" in value ? (value as { entities: unknown }).entities : null;
-  if (!Array.isArray(list)) return [];
-  return list.flatMap((item) =>
-    item && typeof item === "object" && typeof (item as EntityOption).code === "string" && typeof (item as EntityOption).name === "string"
-      ? [{ code: (item as EntityOption).code, name: (item as EntityOption).name }]
-      : [],
-  );
-}
 
 function billColumns(step: PayableStep, state: PayablesState, onPay: (row: PayableRow) => void): Column<PayableRow>[] {
   const owing = step === "to_pay" || step === "part_paid";
@@ -220,13 +204,8 @@ export function Payables({ state }: { state: PayablesState }) {
     queryFn: ({ signal }) => fetchPayables(state, signal),
     enabled: allowed,
   });
-  const entities = useQuery({
-    queryKey: queryKeys.org.setting("billing_entities"),
-    queryFn: ({ signal }) => fetchSetting("billing_entities", signal),
-    enabled: allowed,
-  });
+  const { options } = useBillingEntities(allowed);
   const [paying, setPaying] = useState<PaymentTarget | null>(null);
-  const options = entitiesFrom(entities.data?.value);
   const href = (next: Partial<PayablesState>) => asRoute(payablesHref({ ...state, offset: 0, ...next }));
   const counts = new Map((query.data?.steps ?? []).map((summary) => [summary.step, summary.count]));
   const vendorName = state.vendor ? query.data?.items[0]?.vendor.display_name : undefined;

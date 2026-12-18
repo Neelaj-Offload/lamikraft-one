@@ -7010,6 +7010,18 @@
             ],
             "title": "Address"
           },
+          "billing_entity_code": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z][A-Z0-9_]{1,19}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Billing Entity Code"
+          },
           "challan_date": {
             "anyOf": [
               {
@@ -7328,6 +7340,16 @@
             },
             "title": "Allowed Transitions",
             "type": "array"
+          },
+          "billing_entity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BillingEntityBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "branch_id": {
             "anyOf": [
@@ -9150,6 +9172,16 @@
       },
       "ChallanSummaryRow": {
         "properties": {
+          "billing_entity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BillingEntityBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "branch_id": {
             "anyOf": [
               {
@@ -9444,6 +9476,18 @@
               }
             ],
             "title": "Address"
+          },
+          "billing_entity_code": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z][A-Z0-9_]{1,19}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Billing Entity Code"
           },
           "challan_date": {
             "anyOf": [

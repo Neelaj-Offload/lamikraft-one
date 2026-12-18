@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { PARTY_ROLE_FOR, withDestination, withType, type HeaderForm } from "@/features/challans/form-model";
 import { useRolePartySearch } from "@/features/challans/pickers";
 import { CHALLAN_TYPES, TYPE_POLICY, type ChallanType } from "@/features/challans/types";
+import { useBillingEntities } from "~/data/billing-entities";
 import { DESTINATION_LABEL, RETURN_LABEL, TYPE_HINT, TYPE_ICON, TYPE_LABEL } from "~/data/challans";
 import { ComboBox, DatePicker, FormSection, RadioCards, Select, Textarea, TextField } from "~/ui";
 
@@ -55,6 +56,9 @@ export function HeaderFields({
   const role = PARTY_ROLE_FOR[form.destination_type];
   const [partyText, setPartyText] = useState(form.party?.display_name ?? "");
   const parties = useRolePartySearch(partyText, role);
+  // Meeting 2026-12-08: Crown (export) and Panel Art (domestic) each issue their own challans
+  const entities = useBillingEntities();
+  const issuedAs = form.billing_entity_code ?? entities.options.find((option) => option.isDefault)?.code ?? null;
   const options = [...(form.party ? [form.party] : []), ...(parties.data ?? []).filter((party) => party.id !== form.party?.id)];
   const set = <K extends keyof HeaderForm>(key: K, value: HeaderForm[K]) => onChange({ ...form, [key]: value });
   /** A change of type or destination can drop the chosen record; the picker's text goes with it. */
@@ -160,6 +164,17 @@ export function HeaderFields({
       </Group>
 
       <Group compact={compact} title="Paperwork" description="Dates, references and anything the receiver should read.">
+        {entities.options.length > 0 ? (
+          <Select
+            className="col-span-full md:max-w-md"
+            label="Issued as"
+            options={entities.options.map((option) => ({ value: option.code, label: option.name, description: option.isDefault ? "The usual one" : undefined }))}
+            value={issuedAs ?? undefined}
+            onChange={(value) => set("billing_entity_code", value || null)}
+            help="The company named at the top of the printed challan, with its address and GSTIN."
+            error={errors.billing_entity_code || undefined}
+          />
+        ) : null}
         <DatePicker label="Challan date" optional value={form.challan_date} onChange={(value) => set("challan_date", value)} error={errors.challan_date || undefined} />
         <TextField label="Reference number" optional value={form.reference_no} onChange={(value) => set("reference_no", value)} maxLength={120} error={errors.reference_no || undefined} />
         <TextField

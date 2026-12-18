@@ -28,6 +28,8 @@ export interface HeaderForm {
   reference_no: string;
   remarks: string;
   expected_return_date: string | null;
+  /** The billing entity issuing the challan (Crown, Panel Art); null or absent lets the server pick the default. */
+  billing_entity_code?: string | null;
 }
 
 export const EMPTY_HEADER: HeaderForm = {
@@ -102,6 +104,7 @@ export function createBody(form: HeaderForm): ChallanCreateRequest {
     if (v) (body as Record<string, unknown>)[field] = v;
   }
   if (form.expected_return_date && form.return_type === "returnable") body.expected_return_date = form.expected_return_date;
+  if (form.billing_entity_code) body.billing_entity_code = form.billing_entity_code;
   return body;
 }
 
@@ -122,6 +125,7 @@ export function headerFormOf(c: ChallanDetail): HeaderForm {
     reference_no: c.reference_no ?? "",
     remarks: c.remarks ?? "",
     expected_return_date: c.expected_return_date,
+    billing_entity_code: c.billing_entity?.code ?? null,
   };
 }
 
@@ -141,6 +145,7 @@ export function headerChanges(base: HeaderForm, form: HeaderForm): Partial<Chall
     if (form[field].trim() !== base[field].trim()) put(field, trimmed(form[field]));
   }
   if (form.expected_return_date !== base.expected_return_date) put("expected_return_date", form.expected_return_date);
+  if (form.billing_entity_code && form.billing_entity_code !== (base.billing_entity_code ?? null)) put("billing_entity_code", form.billing_entity_code);
   return out;
 }
 

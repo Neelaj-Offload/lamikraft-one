@@ -143,6 +143,20 @@ def _company_block(identity: dict[str, Any]) -> tuple[list[str], list[str]]:
     return lines, missing
 
 
+def _issuer(uow: UnitOfWork, challan: Challan, identity: dict[str, Any]) -> dict[str, Any]:
+    """Who the challan is from: the billing entity it is issued as (Crown, Panel Art: its legal name, address and GSTIN,
+    with the company's phone and email), else the company identity. An entity code no longer in the settings prints the
+    company identity."""
+    if challan.billing_entity_code:
+        from app.modules.procurement import billing
+
+        entity = billing.entities(uow).by_code(challan.billing_entity_code)
+        if entity is not None:
+            return {**identity, "legal_name": entity.legal_name, "display_name": entity.name,
+                    "address_lines": list(entity.address_lines), "gstin": entity.gstin}
+    return identity
+
+
 def _to_block(challan: Challan, party_number: str | None) -> list[str]:
     lines = [challan.destination_party]
     if challan.shipping_name and challan.shipping_name != challan.destination_party:
@@ -167,7 +181,7 @@ def build_snapshot(
     revision_no: int,
     issued_at: datetime | None,
 ) -> dict[str, Any]:
-    identity = _identity_setting(uow)
+    identity = _issuer(uow, challan, _identity_setting(uow))
     terms, demo, footer = _terms_setting(uow)
     company_lines, missing = _company_block(identity)
     users = user_refs(uow, [challan.owner_user_id, uow.actor.user_id])

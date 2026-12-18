@@ -119,6 +119,7 @@ function Loaded({ challan, view: asked }: { challan: ChallanDetail; view: Challa
               challan.return_type === "returnable"
                 ? { label: "Expected back", icon: "undo", value: challan.expected_return_date ? <DateText value={challan.expected_return_date} style="business" /> : null }
                 : { label: "Reference", icon: "hash", value: challan.reference_no },
+              ...(challan.billing_entity ? [{ label: "Issued as", icon: "building" as const, value: challan.billing_entity.name }] : []),
               { label: "Owner", icon: "user", value: challan.owner.display_name },
             ]}
           />

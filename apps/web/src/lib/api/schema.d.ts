@@ -11947,6 +11947,8 @@ export interface components {
         ChallanCreate: {
             /** Address */
             address?: string | null;
+            /** Billing Entity Code */
+            billing_entity_code?: string | null;
             /** Challan Date */
             challan_date?: string | null;
             /** @default outward */
@@ -12012,6 +12014,7 @@ export interface components {
             address: string | null;
             /** Allowed Transitions */
             allowed_transitions: components["schemas"]["app__core__http__capabilities__TransitionRead"][];
+            billing_entity?: components["schemas"]["BillingEntityBrief"] | null;
             /** Branch Id */
             branch_id: string | null;
             /** Cancel Reason */
@@ -12533,6 +12536,7 @@ export interface components {
         };
         /** ChallanSummaryRow */
         ChallanSummaryRow: {
+            billing_entity?: components["schemas"]["BillingEntityBrief"] | null;
             /** Branch Id */
             branch_id: string | null;
             /**
@@ -12619,6 +12623,8 @@ export interface components {
         ChallanUpdate: {
             /** Address */
             address?: string | null;
+            /** Billing Entity Code */
+            billing_entity_code?: string | null;
             /** Challan Date */
             challan_date?: string | null;
             challan_type?: components["schemas"]["ChallanType"] | null;

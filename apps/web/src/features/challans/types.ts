@@ -104,6 +104,8 @@ export interface ChallanSummaryRow {
   exhibition_name?: string | null;
   exhibition_starts_on?: string | null;
   exhibition_ends_on?: string | null;
+  /** Meeting 2026-12-08: the billing entity issuing the challan (Crown, Panel Art); null prints the company identity. */
+  billing_entity?: { code: string; name: string } | null;
   owner: UserRef;
   updated_at: string;
   deleted_at: string | null;
@@ -278,6 +280,8 @@ export interface ChallanHeaderFields {
   remarks: string | null;
   expected_return_date: string | null;
   original_challan_id: string | null;
+  /** The billing entity issuing the challan; null asks for the company's default entity. */
+  billing_entity_code: string | null;
 }
 
 export interface ChallanCreateRequest extends Partial<ChallanHeaderFields> {
